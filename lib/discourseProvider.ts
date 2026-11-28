@@ -46,7 +46,7 @@ export class DiscourseProvider implements IDiscourseProvider {
           },
           body: JSON.stringify({
             title: `${game.displayName} (${game.gameId.substring(0, 8)})`,
-            raw: `Smack talk goes here for ${game.displayName}!  Game URL: https://playyourdamnturn.com/game/${game.gameId}`,
+            raw: `Smack talk goes here for ${game.displayName}!  Game URL: https://www.playyourdamnturn.com/game/${game.gameId}`,
             category: 5
           })
         }
