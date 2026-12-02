@@ -25,7 +25,7 @@ plugins:
 
 provider:
   name: aws
-  runtime: nodejs22.x
+  runtime: nodejs26.x
   tracing:
     lambda: true
   stage: dev

@@ -1,4 +1,4 @@
-FROM public.ecr.aws/lambda/nodejs:22
+FROM public.ecr.aws/lambda/nodejs:26
 
 # Amazon Linux 2023: dnf here is microdnf. R comes from the regular repos.
 RUN dnf install -y \
