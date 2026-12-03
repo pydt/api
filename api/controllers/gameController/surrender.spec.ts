@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { expect } from 'chai';
 import { describe, it } from 'mocha';
-import { It, Mock } from 'typemoq';
+import { It, Mock, Times } from 'typemoq';
 import { IGameRepository } from '../../../lib/dynamoose/gameRepository';
 import { IGameTurnRepository } from '../../../lib/dynamoose/gameTurnRepository';
 import { IPrivateUserDataRepository } from '../../../lib/dynamoose/privateUserDataRepository';
@@ -47,7 +47,17 @@ const runKick = async (kicked: string) => {
 
   const games = Mock.ofType<IGameRepository>();
   games.setup(x => x.getOrThrow404('g1')).returns(() => Promise.resolve(game));
-  games.setup(x => x.saveVersioned(It.isAny())).returns(g => Promise.resolve(g));
+  // Like dynamoose: players is a JSON string until the save finishes. typemoq hands callbacks copies
+  // of the arguments, so change the controller's game object directly.
+  games
+    .setup(x => x.saveVersioned(It.isAny()))
+    .returns(async () => {
+      const players = game.players;
+      game.players = JSON.stringify(players) as unknown as Game['players'];
+      await new Promise(resolve => setTimeout(resolve, 5));
+      game.players = players;
+      return game;
+    });
 
   const turns = Mock.ofType<IGameTurnRepository>();
   turns.setup(x => x.get(It.isAny())).returns(() => Promise.resolve(turn));
@@ -56,19 +66,30 @@ const runKick = async (kicked: string) => {
   const puds = Mock.ofType<IPrivateUserDataRepository>();
   puds.setup(x => x.getUserDataForGame(It.isAny())).returns(() => Promise.resolve([]));
 
+  const gameTurnService = Mock.ofType<IGameTurnService>();
+  gameTurnService
+    .setup(x => x.getAndUpdateSaveFileForGameState(It.isAny()))
+    .returns(async () => {
+      // The real one reads the save from S3 first, then cleanupSave looks up players like this
+      await new Promise(resolve => setTimeout(resolve, 1));
+      game.players.find(p => p.steamId === game.currentPlayerSteamId);
+    });
+
+  const sns = Mock.ofType<ISnsProvider>();
+
   const controller = new GameController_Surrender(
     users.object,
     puds.object,
     games.object,
     turns.object,
-    Mock.ofType<IGameTurnService>().object,
+    gameTurnService.object,
     Mock.ofType<ISesProvider>().object,
-    Mock.ofType<ISnsProvider>().object
+    sns.object
   );
 
   await controller.surrender({ user: ADMIN } as HttpRequest, 'g1', { kickUserId: kicked });
 
-  return { game, turn };
+  return { game, turn, sns };
 };
 
 describe('GameController_Surrender', () => {
@@ -88,5 +109,11 @@ describe('GameController_Surrender', () => {
     expect(game.currentPlayerSteamId).to.eq('p2');
     expect(turn.startDate).to.deep.eq(OLD);
     expect(game.lastTurnEndDate).to.deep.eq(OLD);
+  });
+
+  it("updates the save file after the game is saved, so it doesn't see players mid-save (#882)", async () => {
+    const { game, sns } = await runKick('p3');
+
+    sns.verify(x => x.turnSubmitted(game), Times.once());
   });
 });

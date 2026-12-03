@@ -95,9 +95,10 @@ export class GameController_Surrender {
 
     UserUtil.removeUserFromGame(user, game, true);
 
-    const savePromises: Promise<User | Game | GameTurn | void>[] = [];
+    const savePromises: Promise<User | Game | GameTurn>[] = [];
+    const humansLeft = game.players.some(p => GameUtil.playerIsHuman(p));
 
-    if (game.players.filter(p => GameUtil.playerIsHuman(p)).length) {
+    if (humansLeft) {
       const gameTurn = await this.gameTurnRepository.get({
         gameId: gameId,
         turn: game.gameTurnRangeKey
@@ -120,10 +121,7 @@ export class GameController_Surrender {
         game.lastTurnEndDate = gameTurn.startDate = new Date();
       }
 
-      savePromises.push(
-        this.gameTurnService.getAndUpdateSaveFileForGameState(game),
-        this.gameTurnRepository.saveVersioned(gameTurn)
-      );
+      savePromises.push(this.gameTurnRepository.saveVersioned(gameTurn));
     }
 
     GameUtil.possiblyUpdateAdmin(game);
@@ -134,6 +132,12 @@ export class GameController_Surrender {
     );
 
     await Promise.all(savePromises);
+
+    // Not alongside the saves above: a dynamoose save turns game.players into a JSON string while it
+    // runs, so the save file update would read a string and throw before the SNS below goes out (#882)
+    if (humansLeft) {
+      await this.gameTurnService.getAndUpdateSaveFileForGameState(game);
+    }
 
     await this.sns.turnSubmitted(game);
 
