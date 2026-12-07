@@ -1,4 +1,5 @@
 import * as bcrypt from 'bcryptjs';
+import { sortPlayersByPlayTimes } from 'pydt-shared-models';
 import { Body, Post, Request, Response, Route, Security, Tags } from 'tsoa';
 import { GAME_REPOSITORY_SYMBOL, IGameRepository } from '../../../lib/dynamoose/gameRepository';
 import {
@@ -149,6 +150,11 @@ export class GameController_Join {
     }
 
     UserUtil.addUserToGame(user, game);
+
+    // Keep the lobby sorted by when people play, until the host saves their own order (#14513)
+    if (!game.inProgress && !game.turnOrderSetManually) {
+      game.players = sortPlayersByPlayTimes(game.players, users);
+    }
 
     await Promise.all([
       this.gameRepository.saveVersioned(game),

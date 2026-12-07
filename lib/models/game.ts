@@ -33,6 +33,8 @@ export interface Game extends Entity, BaseGame, Partial<TurnData> {
   hashedPassword?: string;
   players: GamePlayer[];
   discourseTopicId?: number;
+  // Set once the host saves a turn order, after which joins stop sorting players by play time (#14513)
+  turnOrderSetManually?: boolean;
   clonedFromGameId?: string;
   currentPlayerSteamId: string;
   round?: number;

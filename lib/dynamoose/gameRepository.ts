@@ -180,6 +180,7 @@ export class GameRepository
       gameVideoUrl: String,
       turnTimerVacationHandling: String,
       turnTimerSkipSubstitutionRequested: Boolean,
+      turnOrderSetManually: Boolean,
       dataVersion: Number,
       flags: {
         type: Array,

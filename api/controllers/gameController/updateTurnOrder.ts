@@ -52,6 +52,7 @@ export class GameController_UpdateTurnOrder {
     }
 
     game.players = newPlayers;
+    game.turnOrderSetManually = true;
 
     return this.gameRepository.saveVersioned(game);
   }
