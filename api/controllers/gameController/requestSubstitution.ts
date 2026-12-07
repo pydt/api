@@ -2,6 +2,7 @@ import { Body, Post, Request, Response, Route, Security, Tags } from 'tsoa';
 import { GAME_REPOSITORY_SYMBOL, IGameRepository } from '../../../lib/dynamoose/gameRepository';
 import { inject, provideSingleton } from '../../../lib/ioc';
 import { Game } from '../../../lib/models';
+import { ISnsProvider, SNS_PROVIDER_SYMBOL } from '../../../lib/snsProvider';
 import { ErrorResponse, HttpRequest, HttpResponseError } from '../../framework';
 import { RequestSubstitutionBody } from './_models';
 
@@ -9,7 +10,10 @@ import { RequestSubstitutionBody } from './_models';
 @Tags('game')
 @provideSingleton(GameController_RequestSubstitution)
 export class GameController_RequestSubstitution {
-  constructor(@inject(GAME_REPOSITORY_SYMBOL) private gameRepository: IGameRepository) {}
+  constructor(
+    @inject(GAME_REPOSITORY_SYMBOL) private gameRepository: IGameRepository,
+    @inject(SNS_PROVIDER_SYMBOL) private sns: ISnsProvider
+  ) {}
 
   @Security('api_key')
   @Response<ErrorResponse>(401, 'Unauthorized')
@@ -47,6 +51,12 @@ export class GameController_RequestSubstitution {
     player.substitutionRequested = !player.substitutionRequested;
 
     await this.gameRepository.saveVersioned(game);
+
+    // The turn timer doesn't skip a player waiting on a substitute, and its job is gone once it has
+    // fired, so when they withdraw the request on their turn, schedule the timer again (#14493)
+    if (!player.substitutionRequested && game.currentPlayerSteamId === steamId) {
+      await this.sns.gameUpdated(game);
+    }
 
     return game;
   }

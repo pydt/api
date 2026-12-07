@@ -18,6 +18,8 @@ export interface BaseGame {
   allowJoinAfterStart?: boolean;
   turnTimerMinutes?: number;
   turnTimerVacationHandling?: 'PAUSE' | 'SKIP_AFTER_TIMER' | 'SKIP_IMMEDIATELY';
+  // Off (the default): the turn timer waits on a player who has asked for a substitute instead of skipping them
+  turnTimerSkipSubstitutionRequested?: boolean;
   // Players can only join if their average over their last 100 turns is at most this. Unset = no limit.
   maxRecentTurnAverageMinutes?: number;
 }

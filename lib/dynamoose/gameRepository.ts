@@ -179,6 +179,7 @@ export class GameRepository
       finalized: Boolean,
       gameVideoUrl: String,
       turnTimerVacationHandling: String,
+      turnTimerSkipSubstitutionRequested: Boolean,
       dataVersion: Number,
       flags: {
         type: Array,

@@ -102,6 +102,18 @@ export class CheckTurnTimerJobs {
           }
         }
 
+        const currentPlayer = game.players.find(p => p.steamId === game.currentPlayerSteamId);
+
+        // Wait for a substitute instead of skipping, unless the host chose to keep skipping (#14493)
+        if (
+          skipTurn &&
+          currentPlayer?.substitutionRequested &&
+          !game.turnTimerSkipSubstitutionRequested
+        ) {
+          skipTurn = false;
+          pydtLogger.info(`Not skipping turn because substitution is requested in ${game.gameId}`);
+        }
+
         if (skipTurn) {
           pydtLogger.info(`Skipping turn due to ${reason} in game ${game.gameId}`);
           await this.gameTurnService.skipTurn(game, turn);

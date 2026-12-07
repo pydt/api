@@ -151,6 +151,7 @@ export class GameController_Create {
       allowJoinAfterStart: body.allowJoinAfterStart,
       turnTimerMinutes: body.turnTimerMinutes,
       turnTimerVacationHandling: body.turnTimerVacationHandling,
+      turnTimerSkipSubstitutionRequested: !!body.turnTimerSkipSubstitutionRequested,
       maxRecentTurnAverageMinutes: GameUtil.validateMaxRecentTurnAverage(
         body.maxRecentTurnAverageMinutes
       )

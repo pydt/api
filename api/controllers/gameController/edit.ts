@@ -70,6 +70,7 @@ export class GameController_Edit {
     game.allowJoinAfterStart = body.allowJoinAfterStart;
     game.turnTimerMinutes = body.turnTimerMinutes;
     game.turnTimerVacationHandling = body.turnTimerVacationHandling;
+    game.turnTimerSkipSubstitutionRequested = !!body.turnTimerSkipSubstitutionRequested;
     game.maxRecentTurnAverageMinutes = GameUtil.validateMaxRecentTurnAverage(
       body.maxRecentTurnAverageMinutes
     );
