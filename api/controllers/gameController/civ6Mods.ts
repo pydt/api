@@ -64,13 +64,24 @@ export class GameController_Civ6Mods {
   ): Promise<RawCiv6Mods[]> {
     const { game, buffer } = await this.core(request, gameId);
 
+    // Read the title before it's gone so smack talk can name the mod (#9161)
+    const mod = this.getModsFromWrapper(civ6.parse(buffer)).find(x => x.id === modId);
+
+    if (!mod) {
+      // deleteMod would quietly change nothing, so say so instead of posting that it was deleted
+      throw new HttpResponseError(
+        404,
+        `Mod ${modId} isn't in the current save. Reload the page to see the current mods.`
+      );
+    }
+
     const updatedBuffer = Buffer.concat(civ6.deleteMod(buffer, modId).chunks);
 
     await this.gameTurnService.storeSave(game, updatedBuffer);
 
     await this.discourse.postToSmack(
       game.discourseTopicId,
-      `A mod with id ${modId} has been deleted by the admin.`
+      `A mod with id/title ${mod.id}/${mod.title} has been deleted by the admin.`
     );
 
     return this.getModsFromWrapper(civ6.parse(updatedBuffer));
