@@ -53,6 +53,11 @@ provider:
         - Effect: Allow
           Action: "iot:*"
           Resource: "*"
+        # Publish client events to the AppSync Events API (any API id: naming this stage's API here
+        # would make every function depend on it, and the API depends on the authorizer function)
+        - Effect: Allow
+          Action: "appsync:EventPublish"
+          Resource: "arn:aws:appsync:us-east-1:${aws:accountId}:apis/*/channelNamespace/users"
         - Effect: Allow
           Action: "kms:*"
           Resource: "*"
@@ -101,19 +106,12 @@ custom:
   domain:
     dev: api-dev.playyourdamnturn.com
     prod: api.playyourdamnturn.com
-  wsDomain:
-    dev: ws-dev.playyourdamnturn.com
-    prod: ws.playyourdamnturn.com
+  eventsDomain:
+    dev: events-dev.playyourdamnturn.com
+    prod: events.playyourdamnturn.com
   customDomain:
     http:
       domainName: ${self:custom.domain.${self:custom.activeStage}}
-      basePath: ''
-      certificateName: "playyourdamnturn.com"
-      createRoute53Record: true
-      endpointType: 'regional'
-      securityPolicy: tls_1_2
-    websocket:
-      domainName: ${self:custom.wsDomain.${self:custom.activeStage}}
       basePath: ''
       certificateName: "playyourdamnturn.com"
       createRoute53Record: true
@@ -178,6 +176,8 @@ functions:
     handler: functions/sns/userTurnNotification.handler
     memorySize: ${self:custom.DEFAULT_LAMBDA_MEMORY}
     timeout: 10
+    environment:
+      EVENTS_PUBLISH_HOST: { "Fn::GetAtt": [EventsApi, Dns.Http] }
     events:
       - sns: ${self:custom.resourcePrefix}user-game-cache-updated
   snsUpdateUserGameCache:
@@ -220,19 +220,65 @@ functions:
       - sqs:
           arn: arn:aws:sqs:us-east-1:${aws:accountId}:${self:custom.resourcePrefix}global-stats-update.fifo
           batchSize: 10
-  websockets:
-    handler: api/websocket.handler
-    events:
-      - websocket:
-          route: $connect
-      - websocket:
-          route: $disconnect
-      - websocket:
-          route: auth
+  eventsAuthorizer:
+    handler: functions/appsync/eventsAuthorizer.handler
+    memorySize: ${self:custom.DEFAULT_LAMBDA_MEMORY}
+    timeout: 5
 
 # you can add CloudFormation resource templates here
 resources:
   Resources:
+    # Live updates for the desktop client: it subscribes to /users/<steamId> with its PYDT token
+    # (checked by eventsAuthorizer), and the api publishes there with IAM (lib/eventsProvider.ts).
+    EventsApi:
+      Type: AWS::AppSync::Api
+      Properties:
+        Name: ${self:custom.resourcePrefix}events
+        EventConfig:
+          AuthProviders:
+            - AuthType: AWS_IAM
+            - AuthType: AWS_LAMBDA
+              LambdaAuthorizerConfig:
+                AuthorizerUri: { "Fn::GetAtt": [EventsAuthorizerLambdaFunction, Arn] }
+                AuthorizerResultTtlInSeconds: 300
+          ConnectionAuthModes:
+            - AuthType: AWS_LAMBDA
+            - AuthType: AWS_IAM
+          DefaultPublishAuthModes:
+            - AuthType: AWS_IAM
+          DefaultSubscribeAuthModes:
+            - AuthType: AWS_LAMBDA
+    EventsUsersNamespace:
+      Type: AWS::AppSync::ChannelNamespace
+      Properties:
+        ApiId: { "Fn::GetAtt": [EventsApi, ApiId] }
+        Name: users
+    EventsAuthorizerPermission:
+      Type: AWS::Lambda::Permission
+      Properties:
+        FunctionName: { "Fn::GetAtt": [EventsAuthorizerLambdaFunction, Arn] }
+        Action: lambda:InvokeFunction
+        Principal: appsync.amazonaws.com
+        SourceArn: { "Fn::GetAtt": [EventsApi, ApiArn] }
+    EventsDomainName:
+      Type: AWS::AppSync::DomainName
+      Properties:
+        DomainName: ${self:custom.eventsDomain.${self:custom.activeStage}}
+        CertificateArn: arn:aws:acm:us-east-1:${aws:accountId}:certificate/5ca875c1-d5d0-4091-95f6-213f51ae638e
+    EventsDomainNameApiAssociation:
+      Type: AWS::AppSync::DomainNameApiAssociation
+      Properties:
+        DomainName: { "Ref": EventsDomainName }
+        ApiId: { "Fn::GetAtt": [EventsApi, ApiId] }
+    EventsDomainRecord:
+      Type: AWS::Route53::RecordSet
+      Properties:
+        HostedZoneName: playyourdamnturn.com.
+        Name: ${self:custom.eventsDomain.${self:custom.activeStage}}
+        Type: CNAME
+        TTL: "300"
+        ResourceRecords:
+          - { "Fn::GetAtt": [EventsDomainName, AppSyncDomainName] }
     GameSavesBucket:
       Type: AWS::S3::Bucket
       Properties:
@@ -368,17 +414,6 @@ resources:
             KeyType: HASH
         BillingMode: PAY_PER_REQUEST
         TableName: ${self:custom.resourcePrefix}private-user-data
-    WebsocketConnectionTable:
-      Type: AWS::DynamoDB::Table
-      Properties:
-        AttributeDefinitions:
-          - AttributeName: connectionId
-            AttributeType: S
-        KeySchema:
-          - AttributeName: connectionId
-            KeyType: HASH
-        BillingMode: PAY_PER_REQUEST
-        TableName: ${self:custom.resourcePrefix}websocket-connection
     MiscDataTable:
       Type: AWS::DynamoDB::Table
       Properties:

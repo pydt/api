@@ -11,7 +11,7 @@ import { User } from '../../lib/models/user';
 import { Mock, It, Times, ExpectedCallType } from 'typemoq';
 import { IPrivateUserDataRepository } from '../../lib/dynamoose/privateUserDataRepository';
 import { PrivateUserData } from '../../lib/models';
-import { IWebsocketProvider } from '../../lib/websocketProvider';
+import { IEventsProvider } from '../../lib/eventsProvider';
 import { CIV6_GAME } from '../../lib/metadata/civGames/civ6';
 import { IWebPushProvider } from '../../lib/webPushProvider';
 
@@ -22,6 +22,7 @@ describe('UserTurnNotification', () => {
       .setup(x => x.get(It.isAny(), It.isAny()))
       .returns(() =>
         Promise.resolve({
+          gameId: '1',
           inProgress: true,
           currentPlayerSteamId: '1',
           gameType: CIV6_GAME.id,
@@ -69,7 +70,7 @@ describe('UserTurnNotification', () => {
     const iotMock = Mock.ofType<IIotProvider>();
     const emailMock = Mock.ofType<ISesProvider>();
     const httpRequestMock = Mock.ofType<IHttpRequestProvider>();
-    const websocketMock = Mock.ofType<IWebsocketProvider>();
+    const eventsMock = Mock.ofType<IEventsProvider>();
     const webPushMock = Mock.ofType<IWebPushProvider>();
 
     return {
@@ -80,13 +81,13 @@ describe('UserTurnNotification', () => {
         iotMock.object,
         emailMock.object,
         httpRequestMock.object,
-        websocketMock.object,
+        eventsMock.object,
         webPushMock.object
       ),
       iotMock,
       emailMock,
       httpRequestMock,
-      websocketMock
+      eventsMock
     };
   };
 
@@ -142,7 +143,14 @@ describe('UserTurnNotification', () => {
     );
     mocks.httpRequestMock.verifyAll();
     mocks.iotMock.verify(x => x.notifyUserClient(It.isAny()), Times.once());
-    mocks.websocketMock.verify(x => x.sendMessage(It.isAny(), It.isAny()), Times.once());
+    mocks.eventsMock.verify(
+      x =>
+        x.notifyUsers(
+          It.isAny(),
+          It.is(e => e.type === 'newturn' && e.gameId === '1')
+        ),
+      Times.once()
+    );
     mocks.emailMock.verify(
       x => x.sendEmail(It.isAny(), It.isAny(), It.isAny(), It.isAny()),
       Times.once()
@@ -158,7 +166,14 @@ describe('UserTurnNotification', () => {
 
     mocks.httpRequestMock.verify(x => x.fetch(It.isAny(), It.isAny()), Times.never());
     mocks.iotMock.verify(x => x.notifyUserClient(It.isAny()), Times.once());
-    mocks.websocketMock.verify(x => x.sendMessage(It.isAny(), It.isAny()), Times.once());
+    mocks.eventsMock.verify(
+      x =>
+        x.notifyUsers(
+          It.isAny(),
+          It.is(e => e.type === 'newturn' && e.gameId === '1')
+        ),
+      Times.once()
+    );
     mocks.emailMock.verify(
       x => x.sendEmail(It.isAny(), It.isAny(), It.isAny(), It.isAny()),
       Times.never()
@@ -174,11 +189,11 @@ describe('UserTurnNotification', () => {
 
     mocks.httpRequestMock.verify(x => x.fetch(It.isAny(), It.isAny()), Times.never());
     mocks.iotMock.verify(x => x.notifyUserClient(It.isAny()), Times.exactly(3));
-    mocks.websocketMock.verify(
+    mocks.eventsMock.verify(
       x =>
-        x.sendMessage(
+        x.notifyUsers(
           It.is(x => x.length === 3),
-          It.isAny()
+          It.is(e => e.type === 'newmessage' && e.gameId === '1')
         ),
       Times.once()
     );

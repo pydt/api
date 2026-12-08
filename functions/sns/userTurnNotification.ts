@@ -10,10 +10,10 @@ import { IUserRepository, USER_REPOSITORY_SYMBOL } from '../../lib/dynamoose/use
 import { ISesProvider, SES_PROVIDER_SYMBOL } from '../../lib/email/sesProvider';
 import { HTTP_REQUEST_PROVIDER_SYMBOL, IHttpRequestProvider } from '../../lib/httpRequestProvider';
 import { inject } from '../../lib/ioc';
+import { EVENTS_PROVIDER_SYMBOL, IEventsProvider } from '../../lib/eventsProvider';
 import { IIotProvider, IOT_PROVIDER_SYMBOL } from '../../lib/iotProvider';
 import { loggingHandler, pydtLogger } from '../../lib/logging';
 import { UserGameCacheUpdatedPayload } from '../../lib/models/sns';
-import { IWebsocketProvider, WEBSOCKET_PROVIDER_SYMBOL } from '../../lib/websocketProvider';
 import { PYDT_METADATA } from '../../lib/metadata/metadata';
 import { IWebPushProvider, WEB_PUSH_PROVIDER_SYMBOL } from '../../lib/webPushProvider';
 
@@ -31,7 +31,7 @@ export class UserTurnNotification {
     @inject(IOT_PROVIDER_SYMBOL) private iot: IIotProvider,
     @inject(SES_PROVIDER_SYMBOL) private ses: ISesProvider,
     @inject(HTTP_REQUEST_PROVIDER_SYMBOL) private http: IHttpRequestProvider,
-    @inject(WEBSOCKET_PROVIDER_SYMBOL) private ws: IWebsocketProvider,
+    @inject(EVENTS_PROVIDER_SYMBOL) private events: IEventsProvider,
     @inject(WEB_PUSH_PROVIDER_SYMBOL) private wp: IWebPushProvider
   ) {}
 
@@ -116,7 +116,8 @@ export class UserTurnNotification {
           );
         }
 
-        await this.ws.sendMessage([user.steamId], 'newturn');
+        await this.events.notifyUsers([user.steamId], { type: 'newturn', gameId: game.gameId });
+        // Old clients (before AppSync) still listen on IoT
         await this.iot.notifyUserClient(user);
 
         if (updatePud) {
@@ -131,9 +132,9 @@ export class UserTurnNotification {
         }
       }
 
-      await this.ws.sendMessage(
+      await this.events.notifyUsers(
         game.players.filter(x => x.steamId && !x.hasSurrendered).map(x => x.steamId),
-        'newmessage'
+        { type: 'newmessage', gameId: game.gameId }
       );
     }
   }

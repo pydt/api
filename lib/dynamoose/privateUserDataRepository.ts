@@ -2,7 +2,7 @@ import { Config } from '../config';
 import { provideSingleton } from '../ioc';
 import { BaseDynamooseRepository, IRepository } from './common';
 import { PrivateUserData, Game, WebPushSubscription } from '../models';
-import { legacyBoolean, legacyStringSet } from '../util/dynamooseLegacy';
+import { legacyBoolean } from '../util/dynamooseLegacy';
 
 export const PRIVATE_USER_DATA_REPOSITORY_SYMBOL = Symbol('IPrivateUserDataRepository');
 
@@ -22,7 +22,6 @@ export class PrivateUserDataRepository
         type: String,
         hashKey: true
       },
-      websocketConnectionIds: legacyStringSet(),
       emailAddress: String,
       newTurnEmails: legacyBoolean(),
       webhookUrl: String,

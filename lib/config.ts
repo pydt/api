@@ -37,6 +37,11 @@ class ConfigClass {
   public get vapidPrivateKey() {
     return process.env.VAPID_PRIVATE_KEY as string;
   }
+  // AppSync Events API host the api publishes client events to (its own host, not the custom domain,
+  // so IAM signing doesn't depend on custom domain support). Only set on functions that publish.
+  public get eventsPublishHost() {
+    return process.env.EVENTS_PUBLISH_HOST as string;
+  }
   public get region() {
     return 'us-east-1';
   }

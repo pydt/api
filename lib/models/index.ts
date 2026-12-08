@@ -5,4 +5,3 @@ export * from './privateUserData';
 export * from './scheduledJob';
 export * from './steamProfile';
 export * from './user';
-export * from './websocketConnection';
