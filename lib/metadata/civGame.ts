@@ -23,6 +23,12 @@ export interface CivGame {
   saveExtension: string;
   runUrls: { [gameStore: string]: string };
   awaitWriteFinish: boolean;
+  // Markdown shown wherever a player is setting up or joining a game (Create Game, the
+  // join box, the Start Game dialog) and at the top of the game page's Info tab. Only for
+  // things that break the game if missed, like a required mod.
+  setupInfo?: string;
+  // Markdown tips and tricks, shown only on the game page's Info tab.
+  tips?: string;
 }
 
 export enum BasePath {

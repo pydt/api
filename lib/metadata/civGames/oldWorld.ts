@@ -64,6 +64,11 @@ export const OLD_WORLD_MAPS = [
 export const OLD_WORLD_GAME: CivGame = {
   id: 'OLD_WORLD',
   displayName: 'Old World',
+  setupInfo: `Old World needs the **Play Your Damn Turn Support** mod, which saves and exits at the end of your turn so the next player's screen doesn't appear first.
+
+1. From the main menu, go to **Mods**, then **Install**, and search for "Play Your Damn Turn Support".
+2. Download the mod.
+3. If you're creating the hotseat game, turn on **Use Mods** at the bottom of the setup screen and make sure "Play Your Damn Turn Support" is enabled.`,
   turnTimerSupported: true,
   assetPrefix: ASSET_PREFIX,
   dlcs: OLD_WORLD_DLCS,
