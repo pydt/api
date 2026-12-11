@@ -323,7 +323,7 @@ export const CIV7_CIVS = [
 
 export const CIV7_GAME: CivGame = {
   id: 'CIV7',
-  displayName: 'Civilization 7 (Beta)',
+  displayName: 'Civilization 7',
   turnTimerSupported: true,
   assetPrefix: ASSET_PREFIX,
   separateLeaderCiv: true,

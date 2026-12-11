@@ -7,7 +7,7 @@ import { OLD_WORLD_GAME } from './civGames/oldWorld';
 import { CIV7_GAME } from './civGames/civ7';
 
 export const PYDT_METADATA: PydtMetadata = {
-  civGames: [CIV6_GAME, CIV7_GAME, CIV5_GAME, BEYOND_EARTH_GAME, OLD_WORLD_GAME],
+  civGames: [CIV7_GAME, CIV6_GAME, CIV5_GAME, BEYOND_EARTH_GAME, OLD_WORLD_GAME],
   randomCiv: RANDOM_CIV,
   randomCivilization: RANDOM_CIVILIZATION
 };
