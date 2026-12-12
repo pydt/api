@@ -21,6 +21,11 @@ export interface SetNotificationEmailBody {
 
 export interface SetWebhookUrlBody {
   webhookUrl: string;
+  /**
+   * Discord user ID to mention in Discord webhook posts. Leave out to keep the current one, send
+   * an empty string to clear it.
+   */
+  discordUserId?: string;
 }
 
 export interface SetUserInformationBody {

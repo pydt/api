@@ -5,7 +5,7 @@ import {
 } from '../../../lib/dynamoose/privateUserDataRepository';
 import { inject, provideSingleton } from '../../../lib/ioc';
 import { PrivateUserData } from '../../../lib/models';
-import { validateWebhookUrl } from '../../../lib/util/webhookUtil';
+import { validateDiscordUserId, validateWebhookUrl } from '../../../lib/util/webhookUtil';
 import { ErrorResponse, HttpRequest } from '../../framework';
 import { SetWebhookUrlBody } from './_models';
 
@@ -26,6 +26,11 @@ export class UserController_SetWebhookUrl {
   ): Promise<PrivateUserData> {
     const pud = await this.pudRepository.get(request.user);
     pud.webhookUrl = validateWebhookUrl(body.webhookUrl) ?? '';
+
+    if (body.discordUserId !== undefined) {
+      pud.discordUserId = validateDiscordUserId(body.discordUserId);
+    }
+
     return this.pudRepository.saveVersioned(pud);
   }
 }

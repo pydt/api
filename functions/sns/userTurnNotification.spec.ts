@@ -1,3 +1,4 @@
+import { expect } from 'chai';
 import 'reflect-metadata';
 import { describe, it } from 'mocha';
 import { UserTurnNotification } from './userTurnNotification';
@@ -16,7 +17,13 @@ import { CIV6_GAME } from '../../lib/metadata/civGames/civ6';
 import { IWebPushProvider } from '../../lib/webPushProvider';
 
 describe('UserTurnNotification', () => {
-  const createMocks = (gameWebook?, userWebhook?, userEmail?, flags?: GAME_FLAG[]) => {
+  const createMocks = (
+    gameWebook?,
+    userWebhook?,
+    userEmail?,
+    flags?: GAME_FLAG[],
+    discordUserId?: string
+  ) => {
     const gameRepositoryMock = Mock.ofType<IGameRepository>();
     gameRepositoryMock
       .setup(x => x.get(It.isAny(), It.isAny()))
@@ -63,6 +70,7 @@ describe('UserTurnNotification', () => {
       .returns(() =>
         Promise.resolve({
           webhookUrl: userWebhook,
+          discordUserId,
           emailAddress: userEmail,
           newTurnEmails: true
         } as PrivateUserData)
@@ -189,6 +197,58 @@ describe('UserTurnNotification', () => {
         ),
       Times.once()
     );
+  });
+
+  it('mentions the player on Discord webhooks only, and only allows that ping (#7346)', async () => {
+    const discordHook = 'https://discord.com/api/webhooks/123/abc';
+    const mocks = createMocks(
+      discordHook,
+      'https://userhook.com',
+      undefined,
+      [],
+      '80351110224678912'
+    );
+    const bodies = new Map<string, Record<string, unknown>>();
+
+    mocks.httpRequestMock
+      .setup(x => x.fetch(It.isAny(), It.isAny(), It.isAny()))
+      .callback((url: string, init: RequestInit) =>
+        bodies.set(url, JSON.parse(init.body as string))
+      )
+      .returns(() => Promise.resolve(undefined));
+
+    await mocks.utn.execute({ gameId: '1', newTurn: true });
+
+    expect(bodies.get(discordHook)).to.include({
+      content: "<@80351110224678912> It's Test User's turn in Test Game (Round 10)",
+      discordUserId: '80351110224678912'
+    });
+    expect(bodies.get(discordHook).allowed_mentions).to.deep.eq({
+      parse: [],
+      users: ['80351110224678912']
+    });
+
+    const other = bodies.get('https://userhook.com');
+    expect(other.content).to.eq("It's Test User's turn in Test Game (Round 10)");
+    expect(other.discordUserId).to.eq('80351110224678912');
+    expect(other).not.to.have.property('allowed_mentions');
+  });
+
+  it('blocks @everyone pings on Discord webhooks even without a Discord user ID', async () => {
+    const discordHook = 'https://discordapp.com/api/webhooks/123/abc';
+    const mocks = createMocks(discordHook);
+    let body: Record<string, unknown>;
+
+    mocks.httpRequestMock
+      .setup(x => x.fetch(It.isAny(), It.isAny(), It.isAny()))
+      .callback((_url: string, init: RequestInit) => (body = JSON.parse(init.body as string)))
+      .returns(() => Promise.resolve(undefined));
+
+    await mocks.utn.execute({ gameId: '1', newTurn: true });
+
+    expect(body.content).to.eq("It's Test User's turn in Test Game (Round 10)");
+    expect(body).not.to.have.property('discordUserId');
+    expect(body.allowed_mentions).to.deep.eq({ parse: [], users: [] });
   });
 
   it('should not try to call webhooks or send emails when not present on new turn', async () => {

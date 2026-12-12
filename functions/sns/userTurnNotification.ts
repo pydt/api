@@ -16,6 +16,7 @@ import { loggingHandler, pydtLogger } from '../../lib/logging';
 import { UserGameCacheUpdatedPayload } from '../../lib/models/sns';
 import { PYDT_METADATA } from '../../lib/metadata/metadata';
 import { IWebPushProvider, WEB_PUSH_PROVIDER_SYMBOL } from '../../lib/webPushProvider';
+import { isDiscordWebhook } from '../../lib/util/webhookUtil';
 
 export const handler = loggingHandler(async (event, context, iocContainer) => {
   const utn = iocContainer.resolve(UserTurnNotification);
@@ -63,6 +64,9 @@ export class UserTurnNotification {
               const gameData = PYDT_METADATA.civGames.find(x => x.id === game.gameType);
               const leader = gameData.leaders.find(x => x.leaderKey === currentPlayer.civType);
 
+              const text = `It's ${user.displayName}'s turn in ${game.displayName} (${roundLabel})`;
+              const discord = isDiscordWebhook(webhook);
+
               await this.http.fetch(
                 webhook,
                 {
@@ -79,10 +83,19 @@ export class UserTurnNotification {
                     value1: game.displayName,
                     value2: user.displayName,
                     value3: game.round,
-                    // Discourse webhook "content" field
-                    content: `It's ${user.displayName}'s turn in ${game.displayName} (${roundLabel})`,
+                    // Discord webhook "content" field. On Discord, ping the player if they set their
+                    // Discord user ID (forum #7346).
+                    content:
+                      discord && pud.discordUserId ? `<@${pud.discordUserId}> ${text}` : text,
                     // SteamId field included for use in custom webhooks
-                    steamId: user.steamId
+                    steamId: user.steamId,
+                    // For custom webhooks/bots that want to mention the player themselves
+                    discordUserId: pud.discordUserId || undefined,
+                    // Only ever ping the player: without this, a game or player name containing
+                    // @everyone or @here would ping the whole Discord server
+                    allowed_mentions: discord
+                      ? { parse: [], users: pud.discordUserId ? [pud.discordUserId] : [] }
+                      : undefined
                   })
                 },
                 true

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { expect } from 'chai';
 import { describe, it } from 'mocha';
 import { HttpResponseError } from '../../api/framework';
-import { validateWebhookUrl } from './webhookUtil';
+import { isDiscordWebhook, validateDiscordUserId, validateWebhookUrl } from './webhookUtil';
 
 describe('validateWebhookUrl', () => {
   it('leaves an unsent value undefined', () => {
@@ -36,4 +36,40 @@ describe('validateWebhookUrl', () => {
         .with.property('statusCode', 400);
     });
   }
+});
+
+describe('validateDiscordUserId', () => {
+  it('clears on blank', () => {
+    expect(validateDiscordUserId('')).to.eq('');
+    expect(validateDiscordUserId(undefined)).to.eq('');
+  });
+
+  it('accepts an ID, also pasted as a mention', () => {
+    expect(validateDiscordUserId(' 80351110224678912 ')).to.eq('80351110224678912');
+    expect(validateDiscordUserId('<@80351110224678912>')).to.eq('80351110224678912');
+    expect(validateDiscordUserId('<@!80351110224678912>')).to.eq('80351110224678912');
+  });
+
+  for (const bad of ['bob', '@bob', 'bob#1234', '12345', '80351110224678912x']) {
+    it(`rejects ${JSON.stringify(bad)}`, () => {
+      expect(() => validateDiscordUserId(bad))
+        .to.throw(HttpResponseError)
+        .with.property('statusCode', 400);
+    });
+  }
+});
+
+describe('isDiscordWebhook', () => {
+  it('recognizes Discord webhook URLs', () => {
+    expect(isDiscordWebhook('https://discord.com/api/webhooks/1/abc')).to.eq(true);
+    expect(isDiscordWebhook('https://discordapp.com/api/webhooks/1/abc')).to.eq(true);
+    expect(isDiscordWebhook('https://ptb.discord.com/api/webhooks/1/abc')).to.eq(true);
+  });
+
+  it('ignores everything else', () => {
+    expect(isDiscordWebhook('https://notdiscord.com/api/webhooks/1/abc')).to.eq(false);
+    expect(isDiscordWebhook('https://discord.com.evil.net/api/webhooks/1')).to.eq(false);
+    expect(isDiscordWebhook('https://my-relay.example/discord')).to.eq(false);
+    expect(isDiscordWebhook('not a url')).to.eq(false);
+  });
 });

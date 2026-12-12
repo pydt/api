@@ -25,6 +25,7 @@ export class PrivateUserDataRepository
       emailAddress: String,
       newTurnEmails: legacyBoolean(),
       webhookUrl: String,
+      discordUserId: String,
       /* webPushSubscriptions: {
         type: Array,
         schema: {

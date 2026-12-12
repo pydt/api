@@ -3,6 +3,8 @@ export interface PrivateUserData {
   emailAddress?: string;
   newTurnEmails?: boolean;
   webhookUrl?: string;
+  // Discord user ID (a 17-20 digit snowflake), used to mention the player in Discord webhook posts
+  discordUserId?: string;
   webPushSubscriptions?: WebPushSubscription[];
   newGameEmails?: boolean;
   newGameEmailsWithPasswords?: boolean;
