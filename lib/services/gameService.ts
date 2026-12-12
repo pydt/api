@@ -5,6 +5,7 @@ import { IUserRepository, USER_REPOSITORY_SYMBOL } from '../dynamoose/userReposi
 import { inject, provideSingleton } from '../ioc';
 import { Game } from '../models';
 import { UserUtil } from '../util/userUtil';
+import { IUserGameCacheService, USER_GAME_CACHE_SERVICE_SYMBOL } from './userGameCacheService';
 import {
   PRIVATE_USER_DATA_REPOSITORY_SYMBOL,
   IPrivateUserDataRepository
@@ -23,7 +24,8 @@ export class GameService implements IGameService {
     @inject(PRIVATE_USER_DATA_REPOSITORY_SYMBOL) private pudRepository: IPrivateUserDataRepository,
     @inject(GAME_REPOSITORY_SYMBOL) private gameRepository: IGameRepository,
     @inject(SES_PROVIDER_SYMBOL) private ses: ISesProvider,
-    @inject(DISCOURSE_PROVIDER_SYMBOL) private discourse: IDiscourseProvider
+    @inject(DISCOURSE_PROVIDER_SYMBOL) private discourse: IDiscourseProvider,
+    @inject(USER_GAME_CACHE_SERVICE_SYMBOL) private userGameCacheService: IUserGameCacheService
   ) {}
 
   public async deleteGame(game: Game, steamId: string) {
@@ -56,5 +58,8 @@ export class GameService implements IGameService {
     promises.push(this.discourse.deleteGameTopic(game));
 
     await Promise.all(promises);
+
+    // The game is gone from everyone's active list now; rebuild their client game caches so it drops off there too.
+    await this.userGameCacheService.updateUsers(users);
   }
 }
