@@ -16,7 +16,7 @@ export interface CivGame {
   dlcGroups?: DlcGroup[];
   gameSpeeds: GameSpeed[];
   mapSizes: MapSize[];
-  maps: Map[];
+  maps: CivMap[];
   saveLocations: { [platform: string]: PlatformSaveLocation };
   dataPaths: { [gameStore: string]: string };
   savePath: string;
@@ -229,7 +229,7 @@ export function MapSizeFactory(key: string, displayName: string, players: number
   };
 }
 
-export interface Map {
+export interface CivMap {
   file: string;
   displayName: string;
   mapSize?: MapSize;
@@ -241,7 +241,7 @@ export function MapFactory(
   displayName: string,
   mapSize?: MapSize,
   regex?: string
-): Map {
+): CivMap {
   return {
     file,
     displayName,

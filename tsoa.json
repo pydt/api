@@ -3,8 +3,10 @@
   "entryFile": "./api/genroot.ts",
   "spec": {
     "outputDirectory": "./api/_gen/swagger",
-    "host": "localhost:3000",
-    "schemes": ["http", "https"],
+    "specVersion": 3,
+    "name": "Play Your Damn Turn API",
+    "host": "api.playyourdamnturn.com",
+    "schemes": ["https"],
     "securityDefinitions": {
       "api_key": {
         "type": "apiKey",
@@ -21,6 +23,7 @@
     "iocModule": "./lib/ioc",
     "authenticationModule": "./lib/auth/expressAuthentication"
   },
+  "noImplicitAdditionalProperties": "silently-remove-extras",
   "ignore": [
     "**/node_modules/pydt-shared/lib/_gen/**",
     "**/node_modules/@types/lodash/**"
