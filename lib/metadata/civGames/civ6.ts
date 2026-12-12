@@ -368,7 +368,7 @@ export const CIV6_MAPS = [
 export const CIV6_GAME: CivGame = {
   id: 'CIV6',
   displayName: 'Civilization 6',
-  tips: `- **World Congress turns:** Civ 6 can hand the turn to the wrong player during congress, which leaves PYDT and the save out of sync. The game admin can fix this with **Reset Game State on Next Upload** under **Admin Tools**, which lets the next upload reset PYDT's idea of whose turn it is.
+  tips: `- **World Congress turns:** congress turns can sometimes cause odd behavior, like the turn going to an unexpected player. If you run into problems around a congress, the game admin can use **Reset Game State on Next Upload** under **Admin Tools**, which lets the next upload reset PYDT's idea of whose turn it is.
 - **Mods:** the game admin can manage the mods in the save with **Manage Mods** under **Admin Tools**.`,
   turnTimerSupported: true,
   assetPrefix: ASSET_PREFIX,
