@@ -14,6 +14,7 @@ import { PYDT_METADATA } from '../../../lib/metadata/metadata';
 import { Game, PrivateUserData, User } from '../../../lib/models';
 import { UserUtil } from '../../../lib/util/userUtil';
 import { GameUtil } from '../../../lib/util/gameUtil';
+import { validateWebhookUrl } from '../../../lib/util/webhookUtil';
 import { ErrorResponse, HttpRequest, HttpResponseError } from '../../framework';
 import {
   CanCreateGameRequestBody,
@@ -139,7 +140,7 @@ export class GameController_Create {
       ],
       displayName: body.displayName,
       description: body.description,
-      webhookUrl: body.webhookUrl,
+      webhookUrl: validateWebhookUrl(body.webhookUrl) || undefined,
       slots: body.slots,
       humans: body.humans,
       gameType: body.gameType,
