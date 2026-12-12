@@ -181,6 +181,7 @@ export class GameRepository
       turnTimerVacationHandling: String,
       turnTimerSkipSubstitutionRequested: Boolean,
       turnOrderSetManually: Boolean,
+      roundAdvancedWithoutSave: Boolean,
       dataVersion: Number,
       flags: {
         type: Array,

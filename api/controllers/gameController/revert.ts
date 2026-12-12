@@ -79,6 +79,9 @@ export class GameController_Revert {
       game.round--;
     }
 
+    // The reverted-to turn starts from a save the game wrote, so PYDT's round matches the game again
+    delete game.roundAdvancedWithoutSave;
+
     game.currentPlayerSteamId = game.players[prevPlayerIndex].steamId;
     const origRangeKey = game.gameTurnRangeKey;
     game.gameTurnRangeKey = lastTurn.turn;

@@ -48,6 +48,9 @@ export interface Game extends Entity, BaseGame, Partial<TurnData> {
   gameVideoUrl?: string;
   dataVersion?: number;
   flags?: GAME_FLAG[];
+  // Set when a skip or kick moved PYDT to the next round without a save from the game, and cleared by
+  // the next upload. Civ 6 may still be in the old round, running a World Congress session.
+  roundAdvancedWithoutSave?: boolean;
   // Game-type-specific state owned by that game's save handler. Opaque to
   // everything else (e.g. Civ 7 uses it to map per-age turn numbers to rounds).
   saveHandlerData?: Record<string, unknown>;

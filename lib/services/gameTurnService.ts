@@ -307,6 +307,7 @@ export class GameTurnService implements IGameTurnService {
 
     if (nextPlayerIndex <= skippedPlayerIndex) {
       game.round++;
+      game.roundAdvancedWithoutSave = true;
     }
 
     game.currentPlayerSteamId = game.players[nextPlayerIndex].steamId;

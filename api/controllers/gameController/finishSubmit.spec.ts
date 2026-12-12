@@ -7,6 +7,7 @@ import { IGameTurnRepository } from '../../../lib/dynamoose/gameTurnRepository';
 import { IUserRepository } from '../../../lib/dynamoose/userRepository';
 import { CIV6_GAME } from '../../../lib/metadata/civGames/civ6';
 import { Game, GameTurn, User } from '../../../lib/models';
+import { Civ6SaveHandler } from '../../../lib/saveHandlers/civ6SaveHandler';
 import { SaveHandler } from '../../../lib/saveHandlers/saveHandler';
 import { IGameTurnService } from '../../../lib/services/gameTurnService';
 import { HttpRequest } from '../../framework';
@@ -155,5 +156,67 @@ describe('GameController_FinishSubmit', () => {
 Enabled but not in save: Poland Civilization & Scenario Pack
 In save but not enabled: Aztec Civilization Pack`);
     }
+  });
+
+  it('lets the Civ 6 handler accept a congress save after a skip wrapped the round', async () => {
+    const GAME_ID = 'GAME_ID';
+    const USER_ID = 'USER_ID';
+
+    const gameRepositoryMock = Mock.ofType<IGameRepository>();
+    gameRepositoryMock
+      .setup(x => x.getOrThrow404(GAME_ID))
+      .returns(x =>
+        Promise.resolve({
+          gameId: x,
+          currentPlayerSteamId: USER_ID,
+          slots: 3,
+          round: 102,
+          gameType: CIV6_GAME.id,
+          createdBySteamId: USER_ID,
+          roundAdvancedWithoutSave: true,
+          players: [{ steamId: USER_ID }, { steamId: 'player2' }, { steamId: 'player3' }]
+        } as Game)
+      );
+
+    const gameTurnRepositoryMock = Mock.ofType<IGameTurnRepository>();
+    gameTurnRepositoryMock
+      .setup(x => x.get(It.isAny(), It.isAny()))
+      .returns(() => Promise.resolve<GameTurn>({ turn: 300, round: 102 } as GameTurn));
+
+    const userRepositoryMock = Mock.ofType<IUserRepository>();
+    userRepositoryMock
+      .setup(x => x.getUsersForGame(It.isAny()))
+      .returns(() => Promise.resolve<User[]>([]));
+
+    // The real Civ 6 resolveNextTurn, on a stand-in save
+    const save = {
+      civData: [{ isCurrentTurn: false }, { isCurrentTurn: false }, { isCurrentTurn: true }],
+      gameTurn: 101,
+      parsedDlcs: []
+    } as SaveHandler;
+    save.resolveNextTurn = Civ6SaveHandler.prototype.resolveNextTurn.bind(save);
+
+    const gameTurnServiceMock = Mock.ofType<IGameTurnService>();
+    gameTurnServiceMock.setup(x => x.parseSaveFile(It.isAny(), It.isAny())).returns(() => save);
+
+    const pudMock = Mock.ofType<IPrivateUserDataRepository>();
+    pudMock
+      .setup(x => x.get(It.isAny(), It.isAny()))
+      .returns(() => Promise.resolve({ steamId: '1' }));
+
+    const gcfs = new GameController_FinishSubmit(
+      gameRepositoryMock.object,
+      gameTurnRepositoryMock.object,
+      userRepositoryMock.object,
+      gameTurnServiceMock.object,
+      pudMock.object,
+      Mock.ofType<ISnsProvider>().object
+    );
+
+    const game = await gcfs.finishSubmit({ user: USER_ID } as HttpRequest, GAME_ID);
+    expect(game.currentPlayerSteamId).to.eq('player3');
+    expect(game.round).to.eq(101);
+    expect(game.flags).to.deep.eq(['CIV6_CONGRESS_TURN']);
+    expect(game.roundAdvancedWithoutSave).to.eq(undefined);
   });
 });

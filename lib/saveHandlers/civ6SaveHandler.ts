@@ -1,8 +1,9 @@
 import * as civ6 from 'civ6-save-parser';
-import { ActorType, CivData, SaveHandler } from './saveHandler';
+import { ActorType, CivData, NextTurn, SaveHandler } from './saveHandler';
 import { CIV6_DLCS } from '../metadata/civGames/civ6';
 import { Game } from '../models';
 import { GameUtil } from '../util/gameUtil';
+import { pydtLogger } from '../logging';
 
 const ACTOR_TYPE_MAP = [
   { intVal: 1, actorType: ActorType.AI },
@@ -141,6 +142,30 @@ export class Civ6SaveHandler implements SaveHandler {
     // Not implemented...
   }
 
+  resolveNextTurn(game: Game, turnRound: number): NextTurn | undefined {
+    const result = resolveCiv6NextTurn(
+      game,
+      turnRound,
+      this.gameTurn,
+      this.civData.map(x => !!x.isCurrentTurn)
+    );
+
+    if (!result) {
+      return undefined;
+    }
+
+    const otherFlags = (game.flags || []).filter(x => x !== 'CIV6_CONGRESS_TURN');
+    game.flags = result.congress ? [...otherFlags, 'CIV6_CONGRESS_TURN'] : otherFlags;
+
+    if (result.passedOverIndexes.length) {
+      pydtLogger.info(
+        `Civ 6 left ${result.passedOverIndexes.map(i => game.players[i].steamId).join(', ')} out of the congress session in ${game.gameId}`
+      );
+    }
+
+    return { nextPlayerIndex: result.nextPlayerIndex, round: result.round };
+  }
+
   cleanupSave(game: Game) {
     const index = GameUtil.getCurrentPlayerIndex(game);
 
@@ -160,4 +185,94 @@ export class Civ6SaveHandler implements SaveHandler {
   getData() {
     return Buffer.concat(this.wrapper.chunks);
   }
+}
+
+export interface Civ6NextTurn {
+  nextPlayerIndex: number;
+  round: number;
+  // True while players are taking their turns in a World Congress session
+  congress: boolean;
+  // Humans Civ 6 left out of the congress session, so PYDT passes over them too
+  passedOverIndexes: number[];
+}
+
+// Civ 6 runs a World Congress session after the last player in a round: every player takes another
+// turn with the round number unchanged. PYDT can't see that coming, so it works it out from the save:
+// - a save that wraps round to the first player without the round going up starts a session
+// - if the turn timer or a kick (no save from the game) wrapped the round, PYDT has already counted
+//   the next round, so a save one round behind starts a session too
+// - Civ 6 leaves players who were skipped in the round out of the session, so during one PYDT
+//   follows whichever human the save says is up
+// Returns undefined when the save doesn't fit any of these, and the caller reports what's wrong.
+export function resolveCiv6NextTurn(
+  game: Game,
+  turnRound: number,
+  parsedRound: number,
+  isCurrentTurn: boolean[]
+): Civ6NextTurn | undefined {
+  const currentIndex = GameUtil.getCurrentPlayerIndex(game);
+  const expectedIndex = GameUtil.getNextPlayerIndex(game);
+  const inCongress = (game.flags || []).includes('CIV6_CONGRESS_TURN');
+
+  const evaluate = (index: number) => {
+    const wrapped = index <= currentIndex;
+
+    if (wrapped) {
+      if (parsedRound === turnRound) {
+        return { round: turnRound, congress: true };
+      }
+
+      if (parsedRound === turnRound + 1) {
+        return { round: turnRound + 1, congress: false };
+      }
+    } else {
+      if (parsedRound === turnRound) {
+        return { round: turnRound, congress: inCongress };
+      }
+
+      if (game.roundAdvancedWithoutSave && parsedRound === turnRound - 1) {
+        return { round: parsedRound, congress: true };
+      }
+    }
+
+    return undefined;
+  };
+
+  if (expectedIndex < 0) {
+    return undefined;
+  }
+
+  if (isCurrentTurn[expectedIndex]) {
+    const result = evaluate(expectedIndex);
+
+    return result && { ...result, nextPlayerIndex: expectedIndex, passedOverIndexes: [] };
+  }
+
+  // The expected player isn't up in the save. That's only allowed when Civ 6 left them out of a
+  // congress session, and the save has to hand the turn to another human, not back to the uploader.
+  const saveIndex = isCurrentTurn.findIndex(
+    (current, i) =>
+      current && i !== currentIndex && !!game.players[i] && GameUtil.playerIsHuman(game.players[i])
+  );
+
+  if (saveIndex < 0) {
+    return undefined;
+  }
+
+  const result = evaluate(saveIndex);
+  const endsCongress = inCongress && saveIndex <= currentIndex && result && !result.congress;
+
+  if (!result || !(result.congress || endsCongress)) {
+    return undefined;
+  }
+
+  const passedOverIndexes: number[] = [];
+
+  for (let i = expectedIndex; i !== saveIndex; i = (i + 1) % game.players.length) {
+    if (game.players[i] && GameUtil.playerIsHuman(game.players[i])) {
+      passedOverIndexes.push(i);
+    }
+  }
+
+  return { ...result, nextPlayerIndex: saveIndex, passedOverIndexes };
 }

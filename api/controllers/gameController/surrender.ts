@@ -113,7 +113,8 @@ export class GameController_Surrender {
           game.currentPlayerSteamId = gameTurn.playerSteamId = game.players[nextIndex].steamId;
 
           if (nextIndex <= curIndex) {
-            game.round = gameTurn.round++;
+            game.round = ++gameTurn.round;
+            game.roundAdvancedWithoutSave = true;
           }
         }
 

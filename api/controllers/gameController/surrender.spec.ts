@@ -17,7 +17,7 @@ const ADMIN = 'admin';
 const OLD = new Date('2026-01-01T00:00:00Z');
 
 // The admin kicks `kicked` (more than 24 hours after the last turn) and we return what got saved
-const runKick = async (kicked: string) => {
+const runKick = async (kicked: string, current = 'p2') => {
   const game = {
     gameId: 'g1',
     gameType: 'CIV6',
@@ -25,7 +25,7 @@ const runKick = async (kicked: string) => {
     inProgress: true,
     gameTurnRangeKey: 50,
     round: 10,
-    currentPlayerSteamId: 'p2',
+    currentPlayerSteamId: current,
     lastTurnEndDate: OLD,
     turnTimerMinutes: 2880,
     players: [{ steamId: ADMIN }, { steamId: 'p2' }, { steamId: 'p3' }]
@@ -35,7 +35,7 @@ const runKick = async (kicked: string) => {
     gameId: 'g1',
     turn: 50,
     round: 10,
-    playerSteamId: 'p2',
+    playerSteamId: current,
     startDate: OLD
   } as GameTurn;
 
@@ -109,6 +109,15 @@ describe('GameController_Surrender', () => {
     expect(game.currentPlayerSteamId).to.eq('p2');
     expect(turn.startDate).to.deep.eq(OLD);
     expect(game.lastTurnEndDate).to.deep.eq(OLD);
+  });
+
+  it('moves to the next round when the last player is kicked, and marks that no save did it', async () => {
+    const { game, turn } = await runKick('p3', 'p3');
+
+    expect(game.currentPlayerSteamId).to.eq(ADMIN);
+    expect(game.round).to.eq(11);
+    expect(turn.round).to.eq(11);
+    expect(game.roundAdvancedWithoutSave).to.eq(true);
   });
 
   it("updates the save file after the game is saved, so it doesn't see players mid-save (#882)", async () => {

@@ -6,7 +6,7 @@ import { IUserRepository } from '../../lib/dynamoose/userRepository';
 import { ISesProvider } from '../../lib/email/sesProvider';
 import { IHttpRequestProvider } from '../../lib/httpRequestProvider';
 import { IIotProvider } from '../../lib/iotProvider';
-import { Game } from '../../lib/models/game';
+import { GAME_FLAG, Game } from '../../lib/models/game';
 import { User } from '../../lib/models/user';
 import { Mock, It, Times, ExpectedCallType } from 'typemoq';
 import { IPrivateUserDataRepository } from '../../lib/dynamoose/privateUserDataRepository';
@@ -16,7 +16,7 @@ import { CIV6_GAME } from '../../lib/metadata/civGames/civ6';
 import { IWebPushProvider } from '../../lib/webPushProvider';
 
 describe('UserTurnNotification', () => {
-  const createMocks = (gameWebook?, userWebhook?, userEmail?) => {
+  const createMocks = (gameWebook?, userWebhook?, userEmail?, flags?: GAME_FLAG[]) => {
     const gameRepositoryMock = Mock.ofType<IGameRepository>();
     gameRepositoryMock
       .setup(x => x.get(It.isAny(), It.isAny()))
@@ -29,6 +29,7 @@ describe('UserTurnNotification', () => {
           displayName: 'Test Game',
           round: 10,
           webhookUrl: gameWebook,
+          flags,
           players: [
             {
               steamId: '1',
@@ -153,6 +154,39 @@ describe('UserTurnNotification', () => {
     );
     mocks.emailMock.verify(
       x => x.sendEmail(It.isAny(), It.isAny(), It.isAny(), It.isAny()),
+      Times.once()
+    );
+  });
+
+  it("labels a World Congress turn, so mail apps don't thread it into the real turn (#11220)", async () => {
+    const mocks = createMocks('http://gamehook.com', undefined, 'wat@whoa.com', [
+      'CIV6_CONGRESS_TURN'
+    ]);
+
+    await mocks.utn.execute({
+      gameId: '1',
+      newTurn: true
+    });
+
+    mocks.emailMock.verify(
+      x =>
+        x.sendEmail(
+          It.isValue('PLAY YOUR DAMN TURN in Test Game (Round 10, World Congress)'),
+          It.isAny(),
+          It.isAny(),
+          It.isAny()
+        ),
+      Times.once()
+    );
+    mocks.httpRequestMock.verify(
+      x =>
+        x.fetch(
+          It.isAny(),
+          It.is<RequestInit>(r =>
+            (r.body as string).includes("Test User's turn in Test Game (Round 10, World Congress)")
+          ),
+          It.isAny()
+        ),
       Times.once()
     );
   });

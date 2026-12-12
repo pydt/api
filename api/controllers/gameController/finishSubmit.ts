@@ -12,9 +12,8 @@ import {
 import { IUserRepository, USER_REPOSITORY_SYMBOL } from '../../../lib/dynamoose/userRepository';
 import { inject, provideSingleton } from '../../../lib/ioc';
 import { RANDOM_CIV } from '../../../lib/metadata/civGame';
-import { CIV6_GAME } from '../../../lib/metadata/civGames/civ6';
 import { PYDT_METADATA } from '../../../lib/metadata/metadata';
-import { GAME_FLAG, Game, GamePlayer } from '../../../lib/models';
+import { Game, GamePlayer } from '../../../lib/models';
 import { ActorType } from '../../../lib/saveHandlers/saveHandler';
 import { GAME_TURN_SERVICE_SYMBOL, IGameTurnService } from '../../../lib/services/gameTurnService';
 import { GameUtil } from '../../../lib/util/gameUtil';
@@ -223,13 +222,20 @@ In save but not enabled: ${notInGame
           `Couldn't detect the current player in the save file.  If you're converting this game from PBC or Online multiplayer, you may need to play a turn in Hotseat mode to get the file converted properly.`
         );
       }
-    } else if (nextPlayerIndex <= GameUtil.getCurrentPlayerIndex(game)) {
-      // Allow round to stay the same on the turn for civ 6 world congress...
-      if (game.gameType === CIV6_GAME.id && parsedRound === gameTurn.round) {
-        game.flags = [...new Set<GAME_FLAG>([...(game.flags || []), 'CIV6_CONGRESS_TURN'])];
-      } else {
+    } else {
+      // Civ 6 World Congress sessions can keep the round the same or skip players
+      const nextTurn = saveHandler.resolveNextTurn?.(game, gameTurn.round);
+
+      if (nextTurn) {
+        nextPlayerIndex = nextTurn.nextPlayerIndex;
+        expectedRound = nextTurn.round;
+
+        // After a skip wrapped the round, this turn was really played in the old round
+        if (expectedRound < gameTurn.round) {
+          gameTurn.round = expectedRound;
+        }
+      } else if (nextPlayerIndex <= GameUtil.getCurrentPlayerIndex(game)) {
         expectedRound++;
-        game.flags = (game.flags || []).filter(x => x !== 'CIV6_CONGRESS_TURN');
       }
     }
 
@@ -249,6 +255,7 @@ In save but not enabled: ${notInGame
 
     game.currentPlayerSteamId = game.players[nextPlayerIndex].steamId;
     game.round = expectedRound;
+    delete game.roundAdvancedWithoutSave;
     game.completed = GameUtil.calculateIsCompleted(game);
     const sendFinalizedMessage = game.completed && !game.finalized;
     game.finalized = game.completed;

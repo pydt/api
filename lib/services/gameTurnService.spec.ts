@@ -116,6 +116,10 @@ describe('GameTurnService', () => {
     await gts.skipTurn(game, turn);
     expect(skippedData).to.not.be.null;
 
+    // The last player was skipped, so PYDT moved on a round without a save from the game
+    expect(game.round).to.eq(5);
+    expect(game.roundAdvancedWithoutSave).to.eq(true);
+
     const handler = new Civ5SaveHandler(skippedData);
     expect(handler.civData[0].type).to.be.eq(ActorType.HUMAN);
     expect(handler.civData[0].isCurrentTurn).to.be.true;

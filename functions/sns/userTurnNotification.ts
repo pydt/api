@@ -47,6 +47,12 @@ export class UserTurnNotification {
     let updatePud = false;
 
     if (payload.newTurn) {
+      // A distinct label matters: mail apps thread an identical subject into the real turn's email,
+      // so congress turns looked like they never sent one (forum #11220)
+      const roundLabel = (game.flags || []).includes('CIV6_CONGRESS_TURN')
+        ? `Round ${game.round}, World Congress`
+        : `Round ${game.round}`;
+
       if (!user.vacationMode) {
         const webhooks = [game.webhookUrl, pud.webhookUrl].filter(Boolean);
 
@@ -74,7 +80,7 @@ export class UserTurnNotification {
                     value2: user.displayName,
                     value3: game.round,
                     // Discourse webhook "content" field
-                    content: `It's ${user.displayName}'s turn in ${game.displayName} (Round ${game.round})`,
+                    content: `It's ${user.displayName}'s turn in ${game.displayName} (${roundLabel})`,
                     // SteamId field included for use in custom webhooks
                     steamId: user.steamId
                   })
@@ -108,7 +114,7 @@ export class UserTurnNotification {
 
         if (pud.emailAddress && pud.newTurnEmails) {
           await this.ses.sendEmail(
-            `PLAY YOUR DAMN TURN in ${game.displayName} (Round ${game.round})`,
+            `PLAY YOUR DAMN TURN in ${game.displayName} (${roundLabel})`,
             'PLAY YOUR DAMN TURN!',
             `It's your turn in ${game.displayName}.  You should be able to play your turn in the client, or go here to download the save file: ${Config.webUrl}/game/${game.gameId}.<br /><br />
             <strong><a href="https://discourse.playyourdamnturn.com/t/how-to-play-your-damn-turn/8723">If you need help playing your turn, click here!</a></strong>`,
