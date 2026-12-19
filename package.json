@@ -37,7 +37,7 @@
     "reflect-metadata": "0.2.2",
     "rollbar": "^2.26.4",
     "source-map-support": "0.5.21",
-    "tsoa": "^6.6.0",
+    "tsoa": "^7.0.0-rc.0",
     "uuid": "^11.0.3",
     "web-push": "^3.6.7",
     "xml-js": "1.6.11"
