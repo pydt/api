@@ -263,10 +263,15 @@ In save but not enabled: ${notInGame
     GameUtil.possiblyUpdateAdmin(game);
 
     await this.gameTurnService.updateSaveFileForGameState(game, users, saveHandler);
-    await this.gameTurnService.moveToNextTurn(game, gameTurn, user);
+    await this.gameTurnService.moveToNextTurn(
+      game,
+      gameTurn,
+      user,
+      users.filter(u => newDefeatedPlayers.some(p => p.steamId === u?.steamId))
+    );
 
     if (newDefeatedPlayers.length) {
-      await this.gameTurnService.defeatPlayers(game, users, newDefeatedPlayers);
+      await this.gameTurnService.announceDefeatedPlayers(game, users, newDefeatedPlayers);
     }
 
     if (sendFinalizedMessage) {

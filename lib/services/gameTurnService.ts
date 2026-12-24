@@ -1,3 +1,4 @@
+import { uniq } from 'lodash';
 import * as pwdgen from 'generate-password';
 import * as zlib from 'zlib';
 import { HttpResponseError } from '../../api/framework';
@@ -30,9 +31,13 @@ export interface IGameTurnService {
   updateSaveFileForGameState(game: Game, users: User[], handler: SaveHandler): Promise<void>;
   loadSaveFile(game: Game): Promise<Buffer>;
   parseSaveFile(buffer: Buffer, game: Game): SaveHandler;
-  moveToNextTurn(game: Game, gameTurn: GameTurn, user: User): Promise<void>;
+  moveToNextTurn(game: Game, gameTurn: GameTurn, user: User, defeatedUsers?: User[]): Promise<void>;
   updateRecentTurnStats(user: User, changedTurn?: GameTurn): Promise<void>;
-  defeatPlayers(game: Game, users: User[], newDefeatedPlayers: GamePlayer[]): Promise<void>;
+  announceDefeatedPlayers(
+    game: Game,
+    users: User[],
+    newDefeatedPlayers: GamePlayer[]
+  ): Promise<void>;
   skipTurn(game: Game, turn: GameTurn): Promise<void>;
   storeSave(game: Game, buffer: Buffer): Promise<void>;
 }
@@ -51,11 +56,23 @@ export class GameTurnService implements IGameTurnService {
     @inject(DISCOURSE_PROVIDER_SYMBOL) private discourse: IDiscourseProvider
   ) {}
 
-  public async moveToNextTurn(game: Game, gameTurn: GameTurn, user: User) {
+  public async moveToNextTurn(
+    game: Game,
+    gameTurn: GameTurn,
+    user: User,
+    defeatedUsers: User[] = []
+  ) {
     await Promise.all([this.closeGameTurn(game, gameTurn, user), this.createNextGameTurn(game)]);
 
+    // Saved before turnSubmitted goes out: updateUserGameCache also takes the game off a defeated
+    // player's list if it's still there, and the two saves would conflict (#883)
+    for (const defeatedUser of defeatedUsers) {
+      UserUtil.removeUserFromGame(defeatedUser, game, true);
+    }
+
     await Promise.all([
-      this.userRepository.saveVersioned(user),
+      // The player who just moved can be defeated too; only save them once
+      ...uniq([user, ...defeatedUsers]).map(x => this.userRepository.saveVersioned(x)),
       this.gameRepository.saveVersioned(game)
     ]);
 
@@ -117,7 +134,11 @@ export class GameTurnService implements IGameTurnService {
     }
   }
 
-  public async defeatPlayers(game: Game, users: User[], newDefeatedPlayers: GamePlayer[]) {
+  public async announceDefeatedPlayers(
+    game: Game,
+    users: User[],
+    newDefeatedPlayers: GamePlayer[]
+  ) {
     const promises = [];
     const puds = await this.pudRepository.getUserDataForGame(game);
 
@@ -129,10 +150,6 @@ export class GameTurnService implements IGameTurnService {
       if (!defeatedUser) {
         continue;
       }
-
-      UserUtil.removeUserFromGame(defeatedUser, game, true);
-
-      promises.push(this.userRepository.saveVersioned(defeatedUser));
 
       const civInfo = GameUtil.getPlayerCivDisplayName(game, defeatedPlayer);
 

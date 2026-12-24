@@ -8,7 +8,7 @@ import { IUserRepository } from '../../../lib/dynamoose/userRepository';
 import { CIV6_GAME } from '../../../lib/metadata/civGames/civ6';
 import { Game, GameTurn, User } from '../../../lib/models';
 import { Civ6SaveHandler } from '../../../lib/saveHandlers/civ6SaveHandler';
-import { SaveHandler } from '../../../lib/saveHandlers/saveHandler';
+import { ActorType, SaveHandler } from '../../../lib/saveHandlers/saveHandler';
 import { IGameTurnService } from '../../../lib/services/gameTurnService';
 import { HttpRequest } from '../../framework';
 import { GameController_FinishSubmit } from './finishSubmit';
@@ -84,6 +84,70 @@ describe('GameController_FinishSubmit', () => {
 
     const game = await gcfs.finishSubmit({ user: USER_ID } as HttpRequest, GAME_ID);
     expect(game.currentPlayerSteamId).to.eq('player2');
+  });
+
+  it('hands newly defeated players to moveToNextTurn (#883)', async () => {
+    const users = ['p1', 'p2', 'p3'].map(steamId => ({ steamId }) as User);
+    const gameRepositoryMock = Mock.ofType<IGameRepository>();
+    gameRepositoryMock
+      .setup(x => x.getOrThrow404(It.isAny()))
+      .returns(gameId =>
+        Promise.resolve({
+          gameId,
+          currentPlayerSteamId: 'p1',
+          slots: 3,
+          round: 5,
+          gameType: CIV6_GAME.id,
+          createdBySteamId: 'p1',
+          players: users.map(x => ({ steamId: x.steamId }))
+        } as Game)
+      );
+    const gameTurnRepositoryMock = Mock.ofType<IGameTurnRepository>();
+    gameTurnRepositoryMock
+      .setup(x => x.get(It.isAny(), It.isAny()))
+      .returns(() => Promise.resolve({ round: 5 } as GameTurn));
+    const userRepositoryMock = Mock.ofType<IUserRepository>();
+    userRepositoryMock
+      .setup(x => x.getUsersForGame(It.isAny()))
+      .returns(() => Promise.resolve(users));
+    const gameTurnServiceMock = Mock.ofType<IGameTurnService>();
+    gameTurnServiceMock
+      .setup(x => x.parseSaveFile(It.isAny(), It.isAny()))
+      .returns(
+        () =>
+          ({
+            civData: [
+              { type: ActorType.HUMAN },
+              { type: ActorType.DEAD },
+              { type: ActorType.HUMAN, isCurrentTurn: true }
+            ],
+            gameTurn: 5,
+            parsedDlcs: []
+          }) as SaveHandler
+      );
+    let defeated: User[];
+    gameTurnServiceMock
+      .setup(x => x.moveToNextTurn(It.isAny(), It.isAny(), It.isAny(), It.isAny()))
+      .returns((_game, _turn, _user, defeatedUsers) => {
+        defeated = defeatedUsers;
+        return Promise.resolve();
+      });
+    const pudMock = Mock.ofType<IPrivateUserDataRepository>();
+    pudMock
+      .setup(x => x.get(It.isAny(), It.isAny()))
+      .returns(() => Promise.resolve({ steamId: 'p1' }));
+
+    const game = await new GameController_FinishSubmit(
+      gameRepositoryMock.object,
+      gameTurnRepositoryMock.object,
+      userRepositoryMock.object,
+      gameTurnServiceMock.object,
+      pudMock.object,
+      Mock.ofType<ISnsProvider>().object
+    ).finishSubmit({ user: 'p1' } as HttpRequest, 'GAME_ID');
+
+    expect(defeated.map(x => x.steamId)).to.deep.equal(['p2']);
+    expect(game.currentPlayerSteamId).to.eq('p3');
   });
 
   it('should return bad dlc info', async () => {

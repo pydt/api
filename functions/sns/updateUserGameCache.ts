@@ -32,7 +32,8 @@ export class UpdateUserGameCache {
       return;
     }
 
-    const users = await this.userRepository.getUsersForGame(game);
+    // Consistent, so a player who was just taken out of the game doesn't look like they're still in it
+    const users = await this.userRepository.getUsersForGame(game, true);
 
     if (!users || !users.length) {
       return;

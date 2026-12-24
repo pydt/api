@@ -12,7 +12,7 @@ export interface IUserRepository extends IRepository<string, User> {
   allUsers(): Promise<User[]>;
   usersWithTurnsPlayed(): Promise<User[]>;
   substituteUsers(): Promise<User[]>;
-  getUsersForGame(game: Game): Promise<User[]>;
+  getUsersForGame(game: Game, consistent?: boolean): Promise<User[]>;
 }
 
 @provideSingleton(USER_REPOSITORY_SYMBOL)
@@ -161,9 +161,9 @@ export class UserRepository
     });
   }
 
-  public getUsersForGame(game: Game): Promise<User[]> {
+  public getUsersForGame(game: Game, consistent?: boolean): Promise<User[]> {
     const steamIds = game.players.map(x => x.steamId).filter(Boolean);
-    return this.batchGet(steamIds).then(users => {
+    return this.batchGet(steamIds, consistent).then(users => {
       // make sure they're sorted correctly...
       const playersWithSteamIds = game.players.filter(player => {
         return !!player.steamId;

@@ -140,6 +140,92 @@ describe('GameTurnService', () => {
   });
 });
 
+describe('GameTurnService.moveToNextTurn', () => {
+  const moveWith = async (defeatedIds: string[]) => {
+    const log: string[] = [];
+    const users = ['1', '2', '3'].map(
+      steamId =>
+        ({
+          steamId,
+          activeGameIds: ['testGame', 'other'],
+          statsByGameType: [{ gameType: 'CIV6', activeGames: 2, totalGames: 2 }]
+        }) as User
+    );
+    const game = {
+      gameId: 'testGame',
+      gameType: 'CIV6',
+      gameTurnRangeKey: 11,
+      round: 4,
+      currentPlayerSteamId: '3',
+      players: users.map(x => ({ steamId: x.steamId }))
+    } as Game;
+    const turn = {
+      gameId: 'testGame',
+      playerSteamId: '1',
+      round: 4,
+      turn: 10,
+      startDate: new Date()
+    } as GameTurn;
+
+    const userRepositoryMock = Mock.ofType<IUserRepository>();
+    userRepositoryMock
+      .setup(x => x.saveVersioned(It.isAny()))
+      .returns(async u => {
+        // Finish later than the call, so an event that doesn't wait for the save is caught
+        await new Promise(resolve => setTimeout(resolve, 5));
+        log.push(`user ${u.steamId} ${u.activeGameIds.includes('testGame') ? 'in' : 'out'}`);
+        return u;
+      });
+    const gameTurnRepositoryMock = Mock.ofType<IGameTurnRepository>();
+    gameTurnRepositoryMock
+      .setup(x => x.getRecentTurnsForUser(It.isAny(), It.isAny()))
+      .returns(() => Promise.resolve([]));
+    const snsProviderMock = Mock.ofType<ISnsProvider>();
+    snsProviderMock
+      .setup(x => x.turnSubmitted(It.isAny(), It.isAny()))
+      .returns(() => {
+        log.push('turnSubmitted');
+        return Promise.resolve();
+      });
+
+    const service = new GameTurnService(
+      userRepositoryMock.object,
+      Mock.ofType<IPrivateUserDataRepository>().object,
+      Mock.ofType<IGameRepository>().object,
+      gameTurnRepositoryMock.object,
+      Mock.ofType<IS3Provider>().object,
+      Mock.ofType<ISesProvider>().object,
+      snsProviderMock.object,
+      Mock.ofType<ISqsProvider>().object,
+      Mock.ofType<IDiscourseProvider>().object
+    );
+
+    await service.moveToNextTurn(
+      game,
+      turn,
+      users[0],
+      users.filter(x => defeatedIds.includes(x.steamId))
+    );
+
+    return { log, users };
+  };
+
+  it('takes defeated players out of the game before turnSubmitted goes out (#883)', async () => {
+    const { log, users } = await moveWith(['2']);
+
+    expect(log).to.deep.equal(['user 1 in', 'user 2 out', 'turnSubmitted']);
+    expect(users[1].activeGameIds).to.deep.equal(['other']);
+    expect(users[1].inactiveGameIds).to.deep.equal(['testGame']);
+    expect(users[1].statsByGameType[0].activeGames).to.equal(1);
+  });
+
+  it('saves the player who moved only once when they are the one defeated', async () => {
+    const { log } = await moveWith(['1']);
+
+    expect(log).to.deep.equal(['user 1 out', 'turnSubmitted']);
+  });
+});
+
 describe('GameTurnService.parseSaveFile logging', () => {
   const original = { info: pydtLogger.info, warn: pydtLogger.warn, error: pydtLogger.error };
   let logged: { level: string; message: unknown; custom: unknown }[];
