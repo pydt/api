@@ -6,6 +6,10 @@ import { HttpRequest } from './httpRequest';
 import { LambdaProxyCallback } from './lambdaProxyCallback';
 import * as zlib from 'zlib';
 
+// Of 0-11. About 25% smaller than 0 for a few ms more; higher levels get much slower for little gain
+// (the default, 11, takes seconds on the biggest responses)
+const BROTLI_QUALITY = 5;
+
 export class HttpResponse extends EventEmitter {
   private data: any;
   private statusCode: number;
@@ -78,7 +82,7 @@ export class HttpResponse extends EventEmitter {
             .brotliCompressSync(jsonString, {
               params: {
                 [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
-                [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MIN_QUALITY,
+                [zlib.constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY,
                 [zlib.constants.BROTLI_PARAM_SIZE_HINT]: jsonString.length
               }
             })
