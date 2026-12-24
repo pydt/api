@@ -149,10 +149,35 @@ export class UserRepository
     });
   }
 
+  // Read-only, and only the fields the stats pages use: this is every player, so it adds up
   usersWithTurnsPlayed() {
-    return this.scanAllUsers(true, () => {
-      return this.scan().where('turnsPlayed').gt(0);
-    });
+    return this.scanReadOnly(
+      [
+        'steamId',
+        'displayName',
+        'avatarSmall',
+        'activeGameIds',
+        'inactiveGameIds',
+        'statsByGameType',
+        'recentTurnAverage',
+        'recentTurnCount',
+        'dayOfWeekQueue',
+        'fastTurns',
+        'firstTurnEndDate',
+        'hourOfDayQueue',
+        'lastTurnEndDate',
+        'slowTurns',
+        'timeTaken',
+        'turnLengthBuckets',
+        'turnsPlayed',
+        'turnsSkipped',
+        'yearBuckets'
+      ],
+      {
+        FilterExpression: '#turnsPlayed > :zero',
+        ExpressionAttributeValues: { ':zero': { N: '0' } }
+      }
+    );
   }
 
   substituteUsers() {

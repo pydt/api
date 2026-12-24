@@ -5,6 +5,7 @@ import { injectable, unmanaged } from 'inversify';
 import { HttpResponseError } from '../../api/framework';
 import { ModelType } from 'dynamoose/dist/General';
 import { AnyItem } from 'dynamoose/dist/Item';
+import type { AttributeValue, ScanCommandInput } from '@aws-sdk/client-dynamodb';
 import { Query, Scan } from 'dynamoose/dist/ItemRetriever';
 import { Config } from '../config';
 import { traceAwsClient } from '../xray';
@@ -143,6 +144,91 @@ export abstract class BaseDynamooseRepository<TKey, TEntity> implements IReposit
 
   protected query(column?: string) {
     return this.model.query(column) as Query<TEntity>;
+  }
+
+  // For big read-only lists. Dynamoose checks and converts every attribute of every item, which takes
+  // much longer than the read itself; this only applies the schema's own conversions (dates and `get`).
+  // The results are plain objects for display: don't save them back.
+  private parseReadOnly(item: Record<string, AttributeValue>): TEntity {
+    const values = dynamooseAws.converter().unmarshall(item);
+    const result = {};
+
+    for (const [key, value] of Object.entries(values)) {
+      const definition = this.rawSchema[key];
+
+      if (key === 'createdAt' || key === 'updatedAt' || (definition?.type || definition) === Date) {
+        result[key] = new Date(value);
+      } else if (definition) {
+        result[key] = definition.get ? definition.get(value) : value;
+      }
+    }
+
+    return result as TEntity;
+  }
+
+  // Scans in parallel segments, fetching only the given attributes
+  protected async scanReadOnly(
+    attributes: (keyof TEntity & string)[],
+    params: Pick<ScanCommandInput, 'FilterExpression' | 'ExpressionAttributeValues'>,
+    totalSegments = 4
+  ): Promise<TEntity[]> {
+    const scanSegment = async (segment: number) => {
+      const items: Record<string, AttributeValue>[] = [];
+      let lastKey: Record<string, AttributeValue> | undefined;
+
+      do {
+        const page = await dynamooseAws.ddb().scan({
+          TableName: this.model.table().name,
+          Segment: segment,
+          TotalSegments: totalSegments,
+          // Aliased, so attribute names can't clash with DynamoDB's reserved words
+          ProjectionExpression: attributes.map(x => `#${x}`).join(', '),
+          ExpressionAttributeNames: Object.fromEntries(attributes.map(x => [`#${x}`, x])),
+          ExclusiveStartKey: lastKey,
+          ...params
+        });
+
+        items.push(...(page.Items || []));
+        lastKey = page.LastEvaluatedKey;
+      } while (lastKey);
+
+      return items;
+    };
+
+    const segments = await Promise.all(
+      Array.from({ length: totalSegments }, (_, i) => scanSegment(i))
+    );
+
+    return segments.flat().map(x => this.parseReadOnly(x));
+  }
+
+  protected async batchGetReadOnly(ids: TKey[], keyName: string): Promise<TEntity[]> {
+    const tableName = this.model.table().name;
+
+    const getChunk = async (idChunk: TKey[]) => {
+      const items: Record<string, AttributeValue>[] = [];
+      let keys = idChunk.map(id => dynamooseAws.converter().marshall({ [keyName]: id }));
+
+      // DynamoDB returns at most 16 MB per call, and hands back the keys it didn't get to
+      for (let attempt = 0; keys.length; attempt++) {
+        if (attempt > 0) {
+          await new Promise(resolve => setTimeout(resolve, Math.min(50 * 2 ** attempt, 1000)));
+        }
+
+        const response = await dynamooseAws
+          .ddb()
+          .batchGetItem({ RequestItems: { [tableName]: { Keys: keys } } });
+
+        items.push(...(response.Responses?.[tableName] || []));
+        keys = (response.UnprocessedKeys?.[tableName]?.Keys || []) as typeof keys;
+      }
+
+      return items;
+    };
+
+    const chunks = await Promise.all(chunk(ids, 100).map(getChunk));
+
+    return chunks.flat().map(x => this.parseReadOnly(x));
   }
 
   protected async getAllPaged(scanOrQuery): Promise<TEntity[]> {

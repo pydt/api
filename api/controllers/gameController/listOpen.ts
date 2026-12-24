@@ -14,7 +14,7 @@ export class GameController_ListOpen {
 
   @Get('listOpen')
   public async listOpen(): Promise<OpenGamesResponse> {
-    const games = await this.gameRepository.incompleteGames();
+    const games = await this.gameRepository.incompleteGamesReadOnly();
     const orderedGames = orderBy(games, ['createdAt'], ['desc']);
 
     return {
@@ -46,7 +46,7 @@ export class GameController_ListOpen {
 
   @Get('openSlots')
   public async openSlots(): Promise<OpenSlotsGame[]> {
-    const games = await this.gameRepository.incompleteGames();
+    const games = await this.gameRepository.incompleteGamesReadOnly();
     return orderBy(games, ['createdAt'], ['desc'])
       .filter(game => game.inProgress && !game.completed)
       .map(game => {

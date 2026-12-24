@@ -16,6 +16,7 @@ export interface IGameRepository extends IRepository<string, Game> {
   getGamesForUser(user: User): Promise<Game[]>;
   getCompletedGamesForUser(user: User): Promise<Game[]>;
   incompleteGames(): Promise<Game[]>;
+  incompleteGamesReadOnly(): Promise<Game[]>;
   unstartedGames(daysOld: number): Promise<Game[]>;
   getByDiscourseTopicId(topicId: number): Promise<Game>;
 }
@@ -232,6 +233,16 @@ export class GameRepository
     const games = await this.getAllPaged(this.query('completed').eq('false'));
     // Index is KEYS_ONLY, need to get full games
     return this.batchGet(games.map(x => x.gameId));
+  }
+
+  // Much faster than incompleteGames, but only for display: don't save these games
+  async incompleteGamesReadOnly() {
+    const keys = await this.getAllPaged(this.query('completed').eq('false'));
+    const games = await this.batchGetReadOnly(
+      keys.map(x => x.gameId),
+      'gameId'
+    );
+    return games.map(g => this.setDefaults(g));
   }
 
   async unstartedGames(daysOld: number) {
