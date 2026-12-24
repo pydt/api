@@ -16,7 +16,7 @@ import { PYDT_METADATA } from '../../../lib/metadata/metadata';
 import { Game, GamePlayer } from '../../../lib/models';
 import { ActorType } from '../../../lib/saveHandlers/saveHandler';
 import { GAME_TURN_SERVICE_SYMBOL, IGameTurnService } from '../../../lib/services/gameTurnService';
-import { GameUtil } from '../../../lib/util/gameUtil';
+import { GAME_OVER_MESSAGE, GameUtil } from '../../../lib/util/gameUtil';
 import { ErrorResponse, HttpRequest, HttpResponseError } from '../../framework';
 import { ISnsProvider, SNS_PROVIDER_SYMBOL } from '../../../lib/snsProvider';
 
@@ -202,6 +202,11 @@ In save but not enabled: ${notInGame
           civType: civ.leaderName
         } as GamePlayer;
       }
+    }
+
+    // Nobody left to play: everyone has surrendered, or this save defeats the last player (#885)
+    if (!GameUtil.getHumans(game).length) {
+      throw new HttpResponseError(400, GAME_OVER_MESSAGE);
     }
 
     let expectedRound = gameTurn.round;

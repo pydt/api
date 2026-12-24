@@ -3,7 +3,7 @@ import { Config } from '../../../lib/config';
 import { GAME_REPOSITORY_SYMBOL, IGameRepository } from '../../../lib/dynamoose/gameRepository';
 import { inject, provideSingleton } from '../../../lib/ioc';
 import { IS3Provider, S3_PROVIDER_SYMBOL } from '../../../lib/s3Provider';
-import { GameUtil } from '../../../lib/util/gameUtil';
+import { GAME_OVER_MESSAGE, GameUtil } from '../../../lib/util/gameUtil';
 import { ErrorResponse, HttpRequest, HttpResponseError } from '../../framework';
 import { StartTurnSubmitResponse } from './_models';
 
@@ -26,6 +26,11 @@ export class GameController_StartSubmit {
     const game = await this.gameRepository.getOrThrow404(gameId);
     if (game.currentPlayerSteamId !== request.user) {
       throw new HttpResponseError(400, "It's not your turn!");
+    }
+
+    // The last player to leave stays the current player, so the check above lets them through
+    if (!GameUtil.getHumans(game).length) {
+      throw new HttpResponseError(400, GAME_OVER_MESSAGE);
     }
 
     const file = {

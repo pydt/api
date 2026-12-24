@@ -6,7 +6,7 @@ import { IGameRepository } from '../../../lib/dynamoose/gameRepository';
 import { IGameTurnRepository } from '../../../lib/dynamoose/gameTurnRepository';
 import { IUserRepository } from '../../../lib/dynamoose/userRepository';
 import { CIV6_GAME } from '../../../lib/metadata/civGames/civ6';
-import { Game, GameTurn, User } from '../../../lib/models';
+import { Game, GamePlayer, GameTurn, User } from '../../../lib/models';
 import { Civ6SaveHandler } from '../../../lib/saveHandlers/civ6SaveHandler';
 import { ActorType, SaveHandler } from '../../../lib/saveHandlers/saveHandler';
 import { IGameTurnService } from '../../../lib/services/gameTurnService';
@@ -14,6 +14,7 @@ import { HttpRequest } from '../../framework';
 import { GameController_FinishSubmit } from './finishSubmit';
 import { IPrivateUserDataRepository } from '../../../lib/dynamoose/privateUserDataRepository';
 import { ISnsProvider } from '../../../lib/snsProvider';
+import { GAME_OVER_MESSAGE } from '../../../lib/util/gameUtil';
 
 describe('GameController_FinishSubmit', () => {
   it('should be able to handle weird new EarthStandard map name', async () => {
@@ -148,6 +149,76 @@ describe('GameController_FinishSubmit', () => {
 
     expect(defeated.map(x => x.steamId)).to.deep.equal(['p2']);
     expect(game.currentPlayerSteamId).to.eq('p3');
+  });
+
+  // p2 has already surrendered; p1 is the last player
+  const submitLastPlayer = (p1: Partial<GamePlayer>, p1Type: ActorType) => {
+    const gameRepositoryMock = Mock.ofType<IGameRepository>();
+    gameRepositoryMock
+      .setup(x => x.getOrThrow404(It.isAny()))
+      .returns(gameId =>
+        Promise.resolve({
+          gameId,
+          currentPlayerSteamId: 'p1',
+          slots: 2,
+          round: 5,
+          gameType: CIV6_GAME.id,
+          createdBySteamId: 'p1',
+          players: [
+            { steamId: 'p1', ...p1 },
+            { steamId: 'p2', hasSurrendered: true }
+          ]
+        } as Game)
+      );
+    const gameTurnRepositoryMock = Mock.ofType<IGameTurnRepository>();
+    gameTurnRepositoryMock
+      .setup(x => x.get(It.isAny(), It.isAny()))
+      .returns(() => Promise.resolve({ round: 5 } as GameTurn));
+    const userRepositoryMock = Mock.ofType<IUserRepository>();
+    userRepositoryMock
+      .setup(x => x.getUsersForGame(It.isAny()))
+      .returns(() => Promise.resolve([{ steamId: 'p1' } as User]));
+    const gameTurnServiceMock = Mock.ofType<IGameTurnService>();
+    gameTurnServiceMock
+      .setup(x => x.parseSaveFile(It.isAny(), It.isAny()))
+      .returns(
+        () =>
+          ({
+            civData: [{ type: p1Type, isCurrentTurn: true }, { type: ActorType.AI }],
+            gameTurn: 6,
+            parsedDlcs: []
+          }) as SaveHandler
+      );
+    const pudMock = Mock.ofType<IPrivateUserDataRepository>();
+    pudMock
+      .setup(x => x.get(It.isAny(), It.isAny()))
+      .returns(() => Promise.resolve({ steamId: 'p1' }));
+
+    return new GameController_FinishSubmit(
+      gameRepositoryMock.object,
+      gameTurnRepositoryMock.object,
+      userRepositoryMock.object,
+      gameTurnServiceMock.object,
+      pudMock.object,
+      Mock.ofType<ISnsProvider>().object
+    )
+      .finishSubmit({ user: 'p1' } as HttpRequest, 'GAME_ID')
+      .then(
+        () => 'ok',
+        err => `${err.statusCode} ${err.message}`
+      );
+  };
+
+  it('says the game is over when nobody is left to play (#885)', async () => {
+    expect(await submitLastPlayer({ hasSurrendered: true }, ActorType.HUMAN)).to.eq(
+      `400 ${GAME_OVER_MESSAGE}`
+    );
+    // The save itself defeats the last player
+    expect(await submitLastPlayer({}, ActorType.DEAD)).to.eq(`400 ${GAME_OVER_MESSAGE}`);
+  });
+
+  it('still lets the last player keep playing on their own', async () => {
+    expect(await submitLastPlayer({}, ActorType.HUMAN)).to.eq('ok');
   });
 
   it('should return bad dlc info', async () => {

@@ -16,6 +16,9 @@ export const RECENT_TURN_AVERAGE_LIMIT_MIN_TURNS = 10;
 // keeps that working without handing out the bcrypt hash for offline guessing.
 export const HASHED_PASSWORD_PLACEHOLDER = '********';
 
+export const GAME_OVER_MESSAGE =
+  'This game is over!  All of its players have surrendered or been defeated.';
+
 export class GameUtil {
   // Copy of the game that's safe to show the given viewer (a steamId, or undefined when anonymous).
   // The webhook URL lets anyone post to that Discord channel, so only players in the game see it
