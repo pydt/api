@@ -30,7 +30,8 @@ export class CreateGameVideo {
 
   public async execute(message: string) {
     const regenerate = message.startsWith('REGENERATE_IMAGES:');
-    const gameId = message.replace('REGENERATE_IMAGES:', '');
+    const recreate = message.startsWith('RECREATE_VIDEO:');
+    const gameId = message.replace(/^(REGENERATE_IMAGES|RECREATE_VIDEO):/, '');
     const game = await this.gameRepository.get(gameId);
 
     if (!game) {
@@ -69,6 +70,14 @@ export class CreateGameVideo {
 
     if (!game.finalized) {
       pydtLogger.info('Game not finalized, not creating video', undefined, job);
+      return;
+    }
+
+    // The images are gone once there's a video, so a repeated event, or a finished game that started up
+    // again, would replace the full video with a short one. To redo a video, restore its images in S3 (old
+    // versions are kept for 30 days) and send RECREATE_VIDEO:<gameId>.
+    if (game.gameVideoUrl && !recreate) {
+      pydtLogger.info('Game already has a video, not creating another', undefined, job);
       return;
     }
 
@@ -150,8 +159,25 @@ stderr: ${err.stderr.toString()}`);
         totalMs: Date.now() - start,
         url: game.gameVideoUrl
       });
+
+      if (!resp.IsTruncated) {
+        await this.deleteImages(
+          Bucket,
+          resp.Contents.map(x => x.Key)
+        );
+      }
     } finally {
       await fs.rm(baseDir, { recursive: true, force: true });
+    }
+  }
+
+  // Only the video needs the images. Failing here must not fail the job: a retry would find some of the
+  // images missing.
+  private async deleteImages(bucket: string, keys: string[]) {
+    try {
+      await this.s3.deleteObjects(bucket, keys);
+    } catch (err) {
+      pydtLogger.warn("Couldn't delete game images after creating the video", err as Error);
     }
   }
 }
