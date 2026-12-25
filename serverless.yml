@@ -292,6 +292,15 @@ resources:
                 - PUT
               AllowedOrigins:
                 - "*" # We should change this when we know what our domain is...
+        LifecycleConfiguration:
+          Rules:
+            - Id: delete noncurrent
+              Status: Enabled
+              # Replaced and deleted files can be recovered for this long
+              NoncurrentVersionExpiration:
+                NoncurrentDays: 30
+              # Then remove the delete marker a deleted file leaves behind, once nothing is left under it
+              ExpiredObjectDeleteMarker: true
     UserTable:
       Type: AWS::DynamoDB::Table
       Properties:
