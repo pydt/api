@@ -40,7 +40,8 @@ export class GameController_StartSubmit {
 
     return {
       putUrl: await this.s3.signedPutUrl(file, 'application/octet-stream', 300),
-      fallbackPutUrl: await this.s3.signedPutUrl(file, 'application/octet-stream', 300, {
+      // Valid for longer: it's only used once the first upload fails, which can take over 5 minutes
+      fallbackPutUrl: await this.s3.signedPutUrl(file, 'application/octet-stream', 900, {
         accelerate: false
       })
     };
