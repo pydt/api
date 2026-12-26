@@ -1,6 +1,7 @@
 name: Deploy PYDT API
 permissions:
   contents: read
+  id-token: write # lets the job sign in to AWS as the github-deploy role
 on:
   push:
     branches:
@@ -20,10 +21,15 @@ jobs:
           npm run test
           docker compose -f testdata/docker-compose.yml up -d
           npm run integration-test
-          npm run deploy-${GITHUB_REF##*/}
+      # Short-lived credentials, so there's no AWS key to store. The role only trusts develop and
+      # master, and can't change IAM: if a deploy changes a Lambda role's permissions
+      # (provider.iam in serverless.yml), run that deploy with an admin login instead.
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::583172113704:role/github-deploy
+          aws-region: us-east-1
+      - run: npm run deploy-${GITHUB_REF##*/}
         env:
-          AWS_ACCESS_KEY_ID: ${{secrets.AWS_ACCESS_KEY_ID}}
-          AWS_SECRET_ACCESS_KEY: ${{secrets.AWS_SECRET_ACCESS_KEY}}
           SERVERLESS_ACCESS_KEY: ${{secrets.SERVERLESS_ACCESS_KEY}}
           JWT_SECRET: ${{secrets.JWT_SECRET}}
           ROLLBAR_API_KEY: ${{secrets.ROLLBAR_API_KEY}}
