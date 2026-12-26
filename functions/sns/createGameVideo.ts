@@ -5,6 +5,7 @@ import { inject } from '../../lib/ioc';
 import { injectable } from 'inversify';
 import { execSync } from 'child_process';
 import * as fs from 'fs/promises';
+import { range } from 'lodash';
 import { GAME_REPOSITORY_SYMBOL, IGameRepository } from '../../lib/dynamoose/gameRepository';
 import {
   GAME_TURN_REPOSITORY_SYMBOL,
@@ -16,6 +17,26 @@ export const handler = loggingHandler(async (event, context, iocContainer) => {
   const dos = iocContainer.resolve(CreateGameVideo);
   await dos.execute(event.Records[0].Sns.Message);
 });
+
+// More than this and the job runs out of time (15 minutes) or disk space (2 GB)
+const MAX_FRAMES = 1000;
+// Longer games keep every image for this many frames at each end, and skip evenly in between
+const END_FRAMES = 250;
+
+export const pickFrames = <T>(images: T[]): T[] => {
+  if (images.length <= MAX_FRAMES) {
+    return images;
+  }
+
+  const middle = images.slice(END_FRAMES, -END_FRAMES);
+  const middleFrames = MAX_FRAMES - END_FRAMES * 2;
+
+  return [
+    ...images.slice(0, END_FRAMES),
+    ...range(middleFrames).map(i => middle[Math.floor((i * middle.length) / middleFrames)]),
+    ...images.slice(-END_FRAMES)
+  ];
+};
 
 let callNum = 0;
 
@@ -89,26 +110,24 @@ export class CreateGameVideo {
       return;
     }
 
+    const images = resp.Contents;
+    const frames = pickFrames(images);
+
     const start = Date.now();
     const baseDir = `/tmp/${callNum++}`;
 
-    pydtLogger.info('Creating game video', undefined, { ...job, frames: resp.Contents.length });
-
-    if (resp.IsTruncated) {
-      // listObjects doesn't page, so S3 only returned the first 1000 images
-      pydtLogger.warn(
-        'Game has more images than one S3 listing returns, video will be cut short',
-        undefined,
-        { ...job, frames: resp.Contents.length }
-      );
-    }
+    pydtLogger.info('Creating game video', undefined, {
+      ...job,
+      images: images.length,
+      frames: frames.length
+    });
 
     try {
       await fs.mkdir(baseDir, { recursive: true });
 
       let fileNum = 0;
 
-      for (const file of resp.Contents) {
+      for (const file of frames) {
         const data = await this.s3.getObject({
           Bucket,
           Key: file.Key
@@ -160,12 +179,11 @@ stderr: ${err.stderr.toString()}`);
         url: game.gameVideoUrl
       });
 
-      if (!resp.IsTruncated) {
-        await this.deleteImages(
-          Bucket,
-          resp.Contents.map(x => x.Key)
-        );
-      }
+      // All of them, including any the video skipped
+      await this.deleteImages(
+        Bucket,
+        images.map(x => x.Key)
+      );
     } finally {
       await fs.rm(baseDir, { recursive: true, force: true });
     }

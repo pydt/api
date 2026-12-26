@@ -1,6 +1,8 @@
 import 'reflect-metadata';
+import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
 import { expect } from 'chai';
-import { before, describe, it } from 'mocha';
+import { range } from 'lodash';
+import { afterEach, before, describe, it } from 'mocha';
 import { S3Provider } from './s3Provider';
 
 describe('S3Provider.signedPutUrl', () => {
@@ -44,5 +46,59 @@ describe('S3Provider.signedPutUrl', () => {
     expect(regular.searchParams.get('X-Amz-Signature')).to.not.equal(
       accelerated.searchParams.get('X-Amz-Signature')
     );
+  });
+});
+
+describe('S3Provider with more than 1000 files', () => {
+  const originalSend = S3Client.prototype.send;
+
+  const mockSend = (send: (command: unknown) => unknown) => {
+    S3Client.prototype.send = (command => Promise.resolve(send(command))) as typeof originalSend;
+  };
+
+  afterEach(() => {
+    S3Client.prototype.send = originalSend;
+  });
+
+  it('lists every page', async () => {
+    const tokens: string[] = [];
+
+    mockSend((command: ListObjectsV2Command) => {
+      const token = command.input.ContinuationToken;
+      tokens.push(token);
+
+      return token === 'page3'
+        ? { Contents: [{ Key: 'c' }], IsTruncated: false }
+        : {
+            Contents: [{ Key: token ? 'b' : 'a' }],
+            IsTruncated: true,
+            NextContinuationToken: token ? 'page3' : 'page2'
+          };
+    });
+
+    const resp = await new S3Provider().listObjects('bucket', 'prefix');
+
+    expect(resp.Contents.map(x => x.Key)).to.deep.equal(['a', 'b', 'c']);
+    expect(tokens).to.deep.equal([undefined, 'page2', 'page3']);
+  });
+
+  it('returns an empty list when nothing matches', async () => {
+    mockSend(() => ({ IsTruncated: false }));
+    expect(await new S3Provider().listObjects('bucket', 'prefix')).to.deep.equal({ Contents: [] });
+  });
+
+  it('deletes in batches of 1000', async () => {
+    const batches: string[][] = [];
+    const keys = range(2500).map(x => `${x}.png`);
+
+    mockSend((command: DeleteObjectsCommand) => {
+      batches.push(command.input.Delete.Objects.map(x => x.Key));
+      return {};
+    });
+
+    await new S3Provider().deleteObjects('bucket', keys);
+
+    expect(batches.map(x => x.length)).to.deep.equal([1000, 1000, 500]);
+    expect(batches.flat()).to.deep.equal(keys);
   });
 });

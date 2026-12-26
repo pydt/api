@@ -206,7 +206,7 @@ functions:
   snsGameStateVideo:
     handler: functions/sns/createGameVideo.handler
     memorySize: ${self:custom.DEFAULT_LAMBDA_MEMORY}
-    timeout: 300
+    timeout: 900 # the Lambda maximum; about 0.5 s per image, and long games have 700+
     ephemeralStorageSize: 2048
     events:
       - sns: ${self:custom.resourcePrefix}game-finalized

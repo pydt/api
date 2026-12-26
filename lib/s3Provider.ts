@@ -10,7 +10,7 @@ import {
   ObjectVersion
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { merge } from 'lodash';
+import { chunk, merge } from 'lodash';
 import { provideSingleton } from './ioc';
 import { Config } from './config';
 import { traceAwsClient } from './xray';
@@ -79,35 +79,48 @@ export class S3Provider implements IS3Provider {
   }
 
   async deleteObjects(bucket: string, keys: string[]) {
-    await s3.send(
-      new DeleteObjectsCommand({
-        Bucket: bucket,
-        Delete: {
-          Objects: keys.map(key => {
-            return {
-              Key: key
-            };
-          })
-        }
-      })
-    );
+    // S3 deletes at most 1000 keys per request
+    for (const curKeys of chunk(keys, 1000)) {
+      await s3.send(
+        new DeleteObjectsCommand({
+          Bucket: bucket,
+          Delete: {
+            Objects: curKeys.map(key => {
+              return {
+                Key: key
+              };
+            })
+          }
+        })
+      );
+    }
   }
 
   async listObjects(bucket: string, prefix: string) {
-    const resp = await s3.send(
-      new ListObjectsV2Command({
-        Bucket: bucket,
-        Prefix: prefix
-      })
-    );
+    const contents: ListObjectsResult['Contents'] = [];
+    let ContinuationToken: string | undefined;
 
-    if (!resp) {
-      throw new Error(`No data returned for listObjectsV2, prefix: ${prefix}`);
-    }
+    // S3 lists at most 1000 keys per request
+    do {
+      const resp = await s3.send(
+        new ListObjectsV2Command({
+          Bucket: bucket,
+          Prefix: prefix,
+          ContinuationToken
+        })
+      );
 
-    // S3 leaves Contents out when nothing matches the prefix (e.g. a finished
-    // game with no map images); treat that as an empty list.
-    return { ...resp, Contents: resp.Contents || [] };
+      if (!resp) {
+        throw new Error(`No data returned for listObjectsV2, prefix: ${prefix}`);
+      }
+
+      // S3 leaves Contents out when nothing matches the prefix (e.g. a finished
+      // game with no map images); treat that as an empty list.
+      contents.push(...(resp.Contents || []));
+      ContinuationToken = resp.IsTruncated ? resp.NextContinuationToken : undefined;
+    } while (ContinuationToken);
+
+    return { Contents: contents };
   }
 
   async getObject(fileParams: FileParams) {
@@ -176,8 +189,6 @@ export interface ListObjectsResult {
   Contents?: Array<{
     Key?: string;
   }>;
-  // true when S3 stopped at its page limit (1000 keys) and more match the prefix
-  IsTruncated?: boolean;
 }
 
 export interface FileParams {
