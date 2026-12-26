@@ -59,7 +59,8 @@ export class CheckTurnTimerJobs {
   }
 
   private async checkTurnTimer(game: Game) {
-    if (game.turnTimerMinutes) {
+    // On turn 1 (new or restarted game) there's no save to skip with until the host uploads one
+    if (game.turnTimerMinutes && game.gameTurnRangeKey > 1) {
       const turn = await this.gameTurnRepository.get({
         gameId: game.gameId,
         turn: game.gameTurnRangeKey

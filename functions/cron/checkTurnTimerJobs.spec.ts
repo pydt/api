@@ -68,6 +68,11 @@ describe('CheckTurnTimerJobs', () => {
     turnService.verify(x => x.skipTurn(It.isAny(), It.isAny()), Times.once());
   });
 
+  it("doesn't skip turn 1, which has no save yet", async () => {
+    const turnService = await runTimer({ gameTurnRangeKey: 1 }, false);
+    turnService.verify(x => x.skipTurn(It.isAny(), It.isAny()), Times.never());
+  });
+
   it("doesn't skip a player waiting on a substitute by default (#14493)", async () => {
     const turnService = await runTimer({}, true);
     turnService.verify(x => x.skipTurn(It.isAny(), It.isAny()), Times.never());
