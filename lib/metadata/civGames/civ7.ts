@@ -326,7 +326,8 @@ export const CIV7_GAME: CivGame = {
   displayName: 'Civilization 7',
   setupInfo: `Civilization 7 needs the **PYDT Hotseat Support** mod. Subscribe to it on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3751833377) before you join, and make sure it's enabled when the hotseat game is created, or PYDT won't accept the save.`,
   tips: `- **Age transitions:** the PYDT mod handles moving to the next age, which Civ 7 hotseat can't do on its own. Don't click on anything while the transition is happening, and let it finish on its own.
-- **Skip the menus:** [PYDT Main Menu](https://steamcommunity.com/sharedfiles/filedetails/?id=3770063801), a community mod by zacekjakub, adds a Play Your Damn Turn entry to the main menu that loads your downloaded turn straight away, and skips the 10 second hotseat countdown. It's optional and not part of the official mod. It has to stay enabled all the time, not just in PYDT games, because it changes the main menu.`,
+- **Skip the menus:** [PYDT Main Menu](https://steamcommunity.com/sharedfiles/filedetails/?id=3770063801), a community mod by zacekjakub, adds a Play Your Damn Turn entry to the main menu that loads your downloaded turn straight away, and skips the 10 second hotseat countdown. It's optional and not part of the official mod. It has to stay enabled all the time, not just in PYDT games, because it changes the main menu.
+- **Private map tacks:** [Detailed Map Tacks Hotseat](https://steamcommunity.com/sharedfiles/filedetails/?id=3789452544), a community mod by Phuzzy, is a version of Detailed Map Tacks where only you can see the tacks you place. With the original mod, everyone in the game can see them. It's optional and not part of the official mod. Only enable one of the two at a time.`,
   turnTimerSupported: true,
   assetPrefix: ASSET_PREFIX,
   separateLeaderCiv: true,
