@@ -29,6 +29,7 @@ provider:
   tracing:
     lambda: true
   stage: dev
+  logRetentionInDays: 545 # about 18 months; CloudWatch only takes certain values
   httpApi:
     cors:
       allowedOrigins:
